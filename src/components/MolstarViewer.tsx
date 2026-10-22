@@ -33,7 +33,19 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
     const plugin = new PluginContext({ ...DefaultPluginSpec(), config: [[PluginConfig.VolumeStreaming.Enabled, false]] })
     const abort = new AbortController()
     let cancelled = false, settled = false, disposed = false
-    const dispose = () => { if (!disposed) { disposed = true; plugin.dispose(); canvas.remove() } }
+    const dispose = () => {
+      if (!disposed) {
+        disposed = true
+
+        try {
+          // Mol*가 내부 ResizeObserver를 정리할 때 canvas가 아직 DOM에
+          // 남아 있어야 하므로, plugin.dispose() 이후에 canvas를 제거한다.
+          plugin.dispose()
+        } finally {
+          canvas.remove()
+        }
+      }
+    }
     const resize = new ResizeObserver(() => { plugin.handleResize() })
     async function load() {
       try {
@@ -91,7 +103,6 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
       instance.current = null
       representations.current = {}
       // In-flight Mol* tasks finish before disposing their context, including StrictMode remounts.
-      canvas.remove()
       if (settled) dispose()
     }
   }, [source, pocket, onLoaded, onError])
