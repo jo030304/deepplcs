@@ -4,16 +4,15 @@ import { DefaultPluginSpec } from 'molstar/lib/mol-plugin/spec'
 import { PluginConfig } from 'molstar/lib/mol-plugin/config'
 import { setSubtreeVisibility } from 'molstar/lib/mol-plugin/behavior/static/state'
 import { Color } from 'molstar/lib/mol-util/color'
-import { MolScriptBuilder as MS } from 'molstar/lib/mol-script/language/builder'
 import { inspectPdb } from '../data/demoData'
-import type { PocketResidue, StructureInfo, StructureSource, ViewerState } from '../data/demoData'
+import type { StructureInfo, StructureSource, ViewerState } from '../data/demoData'
 export interface ViewerHandle { setVisible: (key: keyof ViewerState, visible: boolean) => void; reset: () => void }
 interface Props {
-  source: StructureSource; pocket: PocketResidue[]
-  onLoaded: (info: StructureInfo, hasLigand: boolean, hasPocket: boolean) => void
+  source: StructureSource
+  onLoaded: (info: StructureInfo, hasLigand: boolean) => void
   onError: (message: string) => void
 }
-export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarViewer({ source, pocket, onLoaded, onError }, ref) {
+export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarViewer({ source, onLoaded, onError }, ref) {
   const host = useRef<HTMLDivElement>(null)
   const instance = useRef<PluginContext | null>(null)
   const representations = useRef<Partial<Record<keyof ViewerState, string>>>({})
@@ -75,22 +74,11 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
           ids.surface = (await plugin.builders.structure.representation.addRepresentation(polymer, { type: 'molecular-surface', typeParams: { alpha: .32, ignoreHydrogens: true }, color: 'uniform', colorParams: { value: Color(0x54b6cf) } }, { initialState: { isHidden: true } })).ref
         }
         if (ligand) ids.ligand = (await plugin.builders.structure.representation.addRepresentation(ligand, { type: 'ball-and-stick', color: 'element-symbol' })).ref
-        if (pocket.length) {
-          const expression = MS.struct.combinator.merge(pocket.map(r => MS.struct.generator.atomGroups({
-            'chain-test': MS.core.rel.eq([MS.struct.atomProperty.macromolecular.auth_asym_id(), r.chain]),
-            'residue-test': MS.core.logic.and([
-              MS.core.rel.eq([MS.struct.atomProperty.macromolecular.auth_seq_id(), r.residue]),
-              MS.core.rel.eq([MS.struct.atomProperty.macromolecular.pdbx_PDB_ins_code(), r.insertionCode ?? '']),
-            ]),
-          })))
-          const component = await plugin.builders.structure.tryCreateComponentFromExpression(structure, expression, 'pocket', { label: 'Binding pocket' })
-          if (component) ids.pocket = (await plugin.builders.structure.representation.addRepresentation(component, { type: 'ball-and-stick', color: 'uniform', colorParams: { value: Color(0xf5be67) } })).ref
-        }
         if (cancelled) return
         instance.current = plugin
         representations.current = ids
         plugin.managers.camera.reset()
-        onLoaded(info, !!ids.ligand, !!ids.pocket)
+        onLoaded(info, !!ids.ligand)
       } catch (error) {
         if (!cancelled) onError(error instanceof Error ? error.message : '구조를 불러오지 못했습니다.')
       } finally { settled = true; if (cancelled) dispose() }
@@ -105,7 +93,7 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
       // In-flight Mol* tasks finish before disposing their context, including StrictMode remounts.
       if (settled) dispose()
     }
-  }, [source, pocket, onLoaded, onError])
+  }, [source, onLoaded, onError])
   return <div ref={host} className="absolute inset-0 overflow-hidden rounded-b-xl" />
 })
 
