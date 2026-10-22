@@ -31,7 +31,6 @@ function App() {
     pdbInput.current?.click()
   }
   function toggle(key: keyof ViewerState) { const visible = !view[key]; viewer.current?.setVisible(key, visible); setView({ ...view, [key]: visible }) }
-  function reset() { for (const key of Object.keys(initialView) as (keyof ViewerState)[]) viewer.current?.setVisible(key, initialView[key]); setView(initialView); viewer.current?.reset() }
   function download() {
     if (!info || !source) return
     const url = URL.createObjectURL(new Blob([info.text], { type: 'chemical/x-pdb' }))
@@ -57,7 +56,7 @@ function App() {
         </div>
       </section>
       <div className="lg:col-span-2 xl:col-span-1"><AnalysisPanel info={info} ready={status === 'ready'}/></div>
-      <div className="lg:col-span-2 xl:col-span-3"><ViewerToolbar state={view} ready={status === 'ready'} hasLigand={available.ligand} onToggle={toggle} onReset={reset} onDownload={download}/></div>
+      <div className="lg:col-span-2 xl:col-span-3"><ViewerToolbar state={view} ready={status === 'ready'} hasLigand={available.ligand} onToggle={toggle} onDownload={download}/></div>
     </main>
     <footer className="flex flex-wrap justify-between gap-2 px-1 pt-4 text-[10px] text-slate-600"><span>DeepPLCS / Structure Visualizer</span><span>PDB <span className="text-teal-400">●</span> &nbsp; Mol* 3D &nbsp; · &nbsp; Local workspace</span></footer>
   </div>

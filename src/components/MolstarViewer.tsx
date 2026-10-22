@@ -6,7 +6,7 @@ import { setSubtreeVisibility } from 'molstar/lib/mol-plugin/behavior/static/sta
 import { Color } from 'molstar/lib/mol-util/color'
 import { inspectPdb } from '../data/demoData'
 import type { StructureInfo, StructureSource, ViewerState } from '../data/demoData'
-export interface ViewerHandle { setVisible: (key: keyof ViewerState, visible: boolean) => void; reset: () => void }
+export interface ViewerHandle { setVisible: (key: keyof ViewerState, visible: boolean) => void }
 interface Props {
   source: StructureSource
   onLoaded: (info: StructureInfo, hasLigand: boolean) => void
@@ -21,7 +21,6 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
       const p = instance.current, id = representations.current[key]
       if (p && id) setSubtreeVisibility(p.state.data, id, !visible)
     },
-    reset() { instance.current?.managers.camera.reset() },
   }), [])
   useEffect(() => {
     const parent = host.current!
