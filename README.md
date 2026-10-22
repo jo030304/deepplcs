@@ -18,7 +18,7 @@ replaces the current structure. Local files are read
 in the browser, not uploaded.
 The viewer displays the first PDB model. Cartoon and Surface control polymer geometry;
 Ligand controls Mol*'s ligand selection (not all hetero atoms, such as water or ions).
-Reset restores representations and the camera. Download PDB saves the loaded source.
+Download PDB saves the loaded source.
 
 Use a complex PDB from a docking run to view protein and ligand together. The viewer
 reads the uploaded PDB directly, so the docking result should contain protein ATOM
@@ -30,7 +30,7 @@ is required for this test visualizer.
 - `MolstarViewer.tsx`: load/parse PDB, create representations, and dispose context.
 - `StructurePanel.tsx`: local PDB file controls.
 - `AnalysisPanel.tsx`: PDB metadata and hetero residue summary.
-- `ViewerToolbar.tsx`: representation toggles, reset and download.
+- `ViewerToolbar.tsx`: representation toggles and download.
 - `data/demoData.ts`: data contracts and input validation.
 
 Company PDB files in `public/demo/` are excluded from Git. Keep approved backups separately.

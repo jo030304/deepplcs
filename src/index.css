@@ -1,15 +1,44 @@
 ﻿@import "tailwindcss";
-@theme { --font-sans: 'Segoe UI', 'Malgun Gothic', sans-serif; }
-:root { font-family: var(--font-sans); color: #dbe5ef; background: #080f1a; font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; color-scheme: dark; }
+@theme {
+  --font-sans: 'Pretendard Variable', Pretendard, 'Segoe UI', 'Malgun Gothic', sans-serif;
+  --font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, ui-monospace, monospace;
+  --color-canvas: #07090d;
+  --color-chrome: #0c1016;
+  --color-raised: #121821;
+  --color-hover: #19212c;
+  --color-line: #1d2531;
+  --color-line-strong: #2a3443;
+  --color-ink: #e7edf4;
+  --color-ink-2: #a9b5c4;
+  --color-ink-3: #6f7c8e;
+  --color-accent: #5eead4;
+  --color-accent-strong: #2dd4bf;
+  --color-accent-ink: #042f2a;
+}
+:root { font-family: var(--font-sans); color: var(--color-ink); background: var(--color-chrome); font-synthesis: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; color-scheme: dark; font-feature-settings: 'ss06'; letter-spacing: -.005em; }
 body { margin: 0; min-width: 360px; }
 button { cursor: pointer; }
-button:disabled { cursor: not-allowed; opacity: .4; }
-button, a { transition: background .15s, border-color .15s, color .15s; }
-button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid #2dd4bf; outline-offset: 4px; }
-.panel { border: 1px solid #233044; border-radius: 14px; background: #101a28; }
-.eyebrow { font-size: 10px; text-transform: uppercase; letter-spacing: .18em; font-weight: 600; color: #8295ac; }
-.control { border: 1px solid #2b3b50; border-radius: 8px; padding: 9px 13px; font-size: 12px; background: #142133; color: #b6c6d8; }
-.control:hover:not(:disabled) { background: #203248; color: white; }
-.control[aria-pressed=true] { background: #113d3b; border-color: #25776d; color: #80efdc; }
+button:disabled { cursor: not-allowed; opacity: .38; }
+button, a { transition: background .15s, border-color .15s, color .15s, box-shadow .15s; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--color-accent-strong); outline-offset: 2px; }
+.label { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; font-weight: 600; color: var(--color-ink-3); }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 8px; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.btn-primary { background: var(--color-accent); color: var(--color-accent-ink); font-weight: 600; box-shadow: 0 0 0 1px rgb(94 234 212 / .4), 0 6px 20px -8px rgb(45 212 191 / .55); }
+.btn-primary:hover:not(:disabled) { background: #99f6e4; }
+.btn-ghost { border: 1px solid var(--color-line-strong); background: var(--color-raised); color: var(--color-ink-2); }
+.btn-ghost:hover:not(:disabled) { background: var(--color-hover); color: var(--color-ink); }
+.seg { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 7px; font-size: 12.5px; font-weight: 500; color: var(--color-ink-2); }
+.seg:hover:not(:disabled) { background: rgb(255 255 255 / .06); color: var(--color-ink); }
+.seg[aria-pressed=true] { background: rgb(94 234 212 / .14); color: var(--color-accent); box-shadow: inset 0 0 0 1px rgb(94 234 212 / .28); }
+.glass { background: rgb(12 16 22 / .78); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgb(255 255 255 / .08); box-shadow: 0 10px 30px -12px rgb(0 0 0 / .7); }
+.kbd { display: inline-block; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--color-line-strong); background: rgb(255 255 255 / .03); font-size: 10.5px; color: var(--color-ink-2); }
+.viewport-bg { background: radial-gradient(ellipse 70% 60% at 50% 45%, #0f1720 0%, #090c11 70%); }
+.grid-bg { background-image: linear-gradient(rgb(255 255 255 / .025) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / .025) 1px, transparent 1px); background-size: 32px 32px; mask-image: radial-gradient(ellipse 60% 55% at 50% 50%, black, transparent); }
+.scroll-thin { scrollbar-width: thin; scrollbar-color: var(--color-line-strong) transparent; }
+.splitter:focus-visible { outline: none; }
+body.resizing { cursor: col-resize; user-select: none; }
+body.resizing .splitter > span { background: var(--color-accent); }
+body.resizing .mol-canvas { pointer-events: none; }
 .mol-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 ::selection { background: #16665e; color: white; }

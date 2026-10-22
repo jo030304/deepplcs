@@ -1,15 +1,30 @@
 import type { StructureSource } from '../data/demoData'
+import { FileIcon, LockIcon, UploadIcon } from './icons'
 interface Props { source: StructureSource | null; busy: boolean; onOpenPdb: () => void }
 export function StructurePanel({ source, busy, onOpenPdb }: Props) {
-  return <aside className="panel flex flex-col p-5">
-    <div className="mb-6 flex items-center justify-between"><h2 className="text-sm font-semibold">Workspace</h2><span className="eyebrow">01</span></div>
-    <p className="eyebrow mb-3">Structure files</p>
-    <div className={`rounded-xl border p-4 ${source ? 'border-teal-700/60 bg-teal-950/40' : 'border-dashed border-slate-700 bg-slate-950/20'}`}>
-      <div className={`mb-3 flex items-center gap-2 text-xs ${source ? 'text-teal-300' : 'text-slate-400'}`}><span className={`h-2 w-2 rounded-full ${source ? 'bg-teal-400' : 'bg-slate-600'}`}/>{source ? 'Structure loaded' : 'No structure selected'}</div>
-      <p className="break-all text-sm font-medium text-slate-100">{source?.name ?? 'Upload a PDB file to begin'}</p>
-      <p className="mt-2 text-[11px] text-slate-400">{source ? 'PDB · Local file' : 'Target or docking-result PDB required'}</p>
-    </div>
-    <button className="control mt-3 w-full" disabled={busy} onClick={onOpenPdb}>＋ Open PDB</button>
-    <div className="mt-auto pt-8"><span className="eyebrow">Local workspace</span><p className="mt-2 text-[11px] leading-5 text-slate-500">선택한 파일은 브라우저에서 처리됩니다. 외부 서버로 업로드하지 않습니다.</p></div>
+  return <aside className="scroll-thin flex h-full flex-col gap-7 overflow-y-auto bg-chrome p-5 lg:p-6" aria-label="Workspace">
+    <section>
+      <div className="mb-3 flex items-center justify-between"><h2 className="label">Structure file</h2>{source && <span className="rounded bg-raised px-2 py-0.5 text-xs text-ink-3">1</span>}</div>
+      {source
+        ? <div className="flex items-start gap-3.5 rounded-xl border border-accent/25 bg-accent/[.06] p-4">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent"><FileIcon width={20} height={20}/></div>
+            <div className="min-w-0"><p className="truncate text-[15px] font-semibold text-ink" title={source.name}>{source.name}</p><p className="mt-1 text-[13px] text-ink-3">PDB · Local file</p></div>
+          </div>
+        : <button type="button" onClick={onOpenPdb} disabled={busy} className="group flex w-full flex-col items-center gap-2.5 rounded-xl border border-dashed border-line-strong px-4 py-7 text-center hover:border-accent/50 hover:bg-accent/[.04]">
+            <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-raised text-ink-3 group-hover:text-accent"><UploadIcon width={20} height={20}/></span>
+            <span className="text-[15px] font-medium text-ink-2">No structure yet</span>
+            <span className="text-[13px] leading-6 text-ink-3">타깃 또는 도킹 결과 PDB를<br/>선택하세요</span>
+          </button>}
+      {source && <button className="btn btn-ghost mt-3 w-full" disabled={busy} onClick={onOpenPdb}><UploadIcon/>다른 PDB 열기</button>}
+    </section>
+    <section>
+      <h2 className="label mb-3.5">Color legend</h2>
+      <ul className="space-y-3 text-[14px] text-ink-2">
+        <li className="flex items-center gap-3"><span className="h-3 w-3 rounded-full bg-[#54d7c0]"/>Cartoon · polymer</li>
+        <li className="flex items-center gap-3"><span className="h-3 w-3 rounded-full bg-[#54b6cf]/60 ring-1 ring-[#54b6cf]"/>Surface · polymer</li>
+        <li className="flex items-center gap-3"><span className="flex h-3 w-3 overflow-hidden rounded-full"><span className="w-1/3 bg-[#909090]"/><span className="w-1/3 bg-[#ff3030]"/><span className="w-1/3 bg-[#3050f8]"/></span>Ligand · by element</li>
+      </ul>
+    </section>
+    <div className="mt-auto flex gap-3 rounded-xl bg-raised/60 p-4 text-[13px] leading-6 text-ink-3"><LockIcon className="mt-1 shrink-0 text-ink-2" width={15} height={15}/><p>선택한 파일은 브라우저 안에서만 처리되며 외부 서버로 업로드되지 않습니다.</p></div>
   </aside>
 }

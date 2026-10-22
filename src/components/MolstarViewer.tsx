@@ -51,7 +51,7 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
         if (cancelled) return
         if (!await plugin.initViewerAsync(canvas, parent)) throw new Error('WebGL 초기화에 실패했습니다. 브라우저 하드웨어 가속을 확인해 주세요.')
         if (cancelled) return
-        plugin.canvas3d?.setProps({ renderer: { backgroundColor: Color(0x0b1422) }, camera: { helper: { axes: { name: 'off', params: {} } } } })
+        plugin.canvas3d?.setProps({ renderer: { backgroundColor: Color(0x0b1017) }, camera: { helper: { axes: { name: 'off', params: {} } } } })
         resize.observe(parent)
         let text = source.text
         if (text === undefined) {
@@ -93,6 +93,6 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
       if (settled) dispose()
     }
   }, [source, onLoaded, onError])
-  return <div ref={host} className="absolute inset-0 overflow-hidden rounded-b-xl" />
+  return <div ref={host} className="absolute inset-0 overflow-hidden" />
 })
 

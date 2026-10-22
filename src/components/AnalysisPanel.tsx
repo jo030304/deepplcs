@@ -1,16 +1,24 @@
 import type { StructureInfo } from '../data/demoData'
 interface Props { info: StructureInfo | null; ready: boolean }
 export function AnalysisPanel({ info, ready }: Props) {
-  return <aside className="panel p-5">
-    <div className="mb-6 flex items-center justify-between"><h2 className="text-sm font-semibold">Structure insights</h2><span className="eyebrow">02</span></div>
-    <p className="eyebrow mb-4">Structure overview</p>
-    <div className="grid grid-cols-2 gap-3">
-      {[['RESIDUES', info?.residues], ['ATOMS', info?.atoms]].map(([label, value]) => <div key={label} className="rounded-lg bg-slate-950/40 p-3"><p className="text-2xl font-light text-slate-100">{value === undefined ? '—' : value.toLocaleString()}</p><p className="mt-1 text-[9px] tracking-widest text-slate-500">{label}</p></div>)}
-    </div>
-    <dl className="mt-4 space-y-3 text-xs"><div className="flex justify-between"><dt className="text-slate-500">Chains</dt><dd>{info?.chains.join(', ') || '—'}</dd></div><div className="flex justify-between"><dt className="text-slate-500">Coordinate format</dt><dd>PDB</dd></div><div className="flex justify-between"><dt className="text-slate-500">Model</dt><dd>{ready ? '1 · first model' : '—'}</dd></div></dl>
-    <div className="my-6 border-t border-slate-700/60"/>
-    <p className="eyebrow mb-3">Non-water hetero residues</p>
-    {info?.heteroResidues.length ? <ul className="max-h-32 space-y-2 overflow-auto text-xs text-slate-300">{info.heteroResidues.map(r => <li key={r} className="rounded bg-slate-800/60 px-3 py-2">{r}</li>)}</ul> : <p className="text-xs leading-6 text-slate-500">{ready ? '현재 PDB에 리간드 정보가 없습니다.' : '구조 로딩 후 확인할 수 있습니다.'}</p>}
-    <div className="mt-7 rounded-lg bg-slate-950/40 p-3 text-[11px] leading-5 text-slate-500">이 화면은 구조 탐색용입니다. 도킹 점수와 상호작용 분석은 결과 데이터 연결 후 제공됩니다.</div>
+  const stats: [string, number | undefined][] = [['Residues', info?.residues], ['Atoms', info?.atoms], ['Chains', info?.chains.length]]
+  const rows: [string, string][] = [['Chain IDs', info?.chains.join(', ') || '—'], ['Format', ready ? 'PDB' : '—'], ['Model', ready ? '1 (first)' : '—']]
+  return <aside className="scroll-thin flex h-full flex-col gap-7 overflow-y-auto bg-chrome p-5 lg:p-6" aria-label="Structure insights">
+    <section>
+      <h2 className="label mb-3.5">Overview</h2>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(88px,1fr))] gap-2.5">
+        {stats.map(([label, value]) => <div key={label} className="rounded-xl border border-line bg-raised/50 px-3.5 py-3.5"><p className={`num text-2xl font-medium ${value === undefined ? 'text-ink-3' : 'text-ink'}`}>{value === undefined ? '—' : value.toLocaleString()}</p><p className="mt-1 text-[13px] text-ink-3">{label}</p></div>)}
+      </div>
+      <dl className="mt-4 divide-y divide-line rounded-xl border border-line text-[14px]">
+        {rows.map(([dt, dd]) => <div key={dt} className="flex justify-between gap-4 px-4 py-3"><dt className="text-ink-3">{dt}</dt><dd className="num truncate text-ink-2">{dd}</dd></div>)}
+      </dl>
+    </section>
+    <section>
+      <div className="mb-3.5 flex items-center justify-between"><h2 className="label">Hetero residues</h2>{info && <span className="num rounded bg-raised px-2 py-0.5 text-xs text-ink-3">{info.heteroResidues.length}</span>}</div>
+      {info?.heteroResidues.length
+        ? <ul className="scroll-thin flex max-h-60 flex-wrap gap-2 overflow-auto">{info.heteroResidues.map(r => <li key={r} className="num rounded-md border border-amber-400/20 bg-amber-400/[.07] px-2.5 py-1.5 text-[13px] text-amber-200/90">{r}</li>)}</ul>
+        : <p className="rounded-xl border border-dashed border-line px-4 py-5 text-center text-[13px] leading-6 text-ink-3">{ready ? '물을 제외한 리간드/헤테로 잔기가 없습니다.' : '구조를 불러오면 표시됩니다.'}</p>}
+    </section>
+    <p className="mt-auto rounded-xl bg-raised/60 p-4 text-[13px] leading-6 text-ink-3">이 화면은 구조 탐색용입니다. 도킹 점수와 상호작용 분석은 결과 데이터 연결 후 제공됩니다.</p>
   </aside>
 }
