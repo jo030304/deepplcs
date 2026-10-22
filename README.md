@@ -1,75 +1,46 @@
-# React + TypeScript + Vite
+﻿# DeepPLCS Visualizer
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Local React + TypeScript + Tailwind workspace using a headless Mol* PluginContext.
 
-Currently, two official plugins are available:
+## Run
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```powershell
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Open http://localhost:5173/. Validate with `npm run build` and `npm run lint`.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Structures
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+`public/demo/target.pdb` loads automatically. Open PDB replaces the current structure
+and clears the old pocket selection. Local files are read in the browser, not uploaded.
+The viewer displays the first PDB model. Cartoon and Surface control polymer geometry;
+Ligand controls Mol*'s ligand selection (not all hetero atoms, such as water or ions).
+Reset restores representations and the camera. Download PDB saves the loaded source.
 
+Use a complex PDB to view protein and ligand together. A separate docking ligand overlay
+and backend job integration are future work; no backend endpoint is configured.
+
+## Pocket JSON
+
+Open a JSON with PDB author chain IDs and residue numbers, for example:
+
+```json
+{ "residues": [{ "chain": "A", "residue": 42, "insertionCode": "" }] }
 ```
+
+This is a schema example, not a predicted pocket. No binding site or docking score is
+invented for the target demo. Pocket selection uses chain, residue number and optional
+insertion code. Unmatched selections are indicated in the analysis panel.
+
+## Components
+
+- `MolstarViewer.tsx`: load/parse PDB, create representations, select pocket, dispose context.
+- `StructurePanel.tsx`: local structure and pocket file controls.
+- `AnalysisPanel.tsx`: PDB metadata and supplied pocket list.
+- `ViewerToolbar.tsx`: representation toggles, reset and download.
+- `data/demoData.ts`: data contracts and input validation.
+
+Company PDB files in `public/demo/` are excluded from Git. Keep approved backups separately.
+No GitHub push or deployment is performed by this application.
