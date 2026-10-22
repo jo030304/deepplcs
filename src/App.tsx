@@ -17,9 +17,9 @@ const statusStyle = {
   error: ['bg-red-400', 'text-red-300', 'Load failed'],
 } as const
 
-const PANEL = { left: { initial: 300, min: 220, max: 520 }, right: { initial: 340, min: 260, max: 560 } } as const
+const PANEL = { left: { initial: 300, min: 240, max: 440 }, right: { initial: 340, min: 280, max: 480 } } as const
 type PanelSide = keyof typeof PANEL
-const VIEWER_MIN = 480
+const VIEWER_MIN = 560
 function savedWidth(side: PanelSide) {
   try { const width = Number(localStorage.getItem(`deepplcs.panel.${side}`)); if (width >= PANEL[side].min && width <= PANEL[side].max) return width } catch { /* storage unavailable */ }
   return PANEL[side].initial
@@ -69,13 +69,13 @@ function App() {
   const busy = status === 'loading'
   const [dot, tone, label] = statusStyle[status]
   return <div className="flex min-h-dvh flex-col bg-chrome lg:h-dvh lg:min-h-[640px]">
-    <header className="flex h-14 shrink-0 items-center gap-4 border-b border-line px-4 sm:px-5">
-      <div className="flex items-center gap-2.5"><LogoMark className="text-accent" width={26} height={26}/><h1 className="text-[15px] font-semibold tracking-tight text-ink">DeepPLCS <span className="font-normal text-ink-3">Visualizer</span></h1></div>
-      <span className="hidden h-5 border-l border-line-strong md:block"/>
-      <nav className="hidden min-w-0 items-center gap-2 text-[13px] text-ink-3 md:flex" aria-label="현재 위치"><span>Workspace</span><span className="text-line-strong">/</span><span className={`truncate ${source ? 'font-medium text-ink-2' : ''}`}>{source?.name ?? 'Untitled'}</span></nav>
+    <header className="flex h-16 shrink-0 items-center gap-5 border-b border-line px-5 sm:px-7">
+      <div className="flex items-center gap-3"><LogoMark className="text-accent" width={31} height={31}/><h1 className="text-xl font-semibold tracking-tight text-ink">DeepPLCS <span className="font-normal text-ink-3">Visualizer</span></h1></div>
+      <span className="hidden h-6 border-l border-line-strong md:block"/>
+      <nav className="hidden min-w-0 items-center gap-2.5 text-base text-ink-3 md:flex" aria-label="현재 위치"><span>Workspace</span><span className="text-line-strong">/</span><span className={`truncate ${source ? 'font-medium text-ink-2' : ''}`}>{source?.name ?? 'Untitled'}</span></nav>
       <div className="ml-auto flex items-center gap-3">
-        <span role="status" className={`hidden items-center gap-2 rounded-full border border-line px-3 py-1 text-xs sm:flex ${tone}`}><span className={`h-1.5 w-1.5 rounded-full ${dot}`}/>{label}</span>
-        <button className="btn btn-primary" disabled={busy} onClick={requestPdb}><UploadIcon/>Open PDB</button>
+        <span role="status" className={`hidden items-center gap-2 rounded-full border border-line px-4 py-2 text-sm sm:flex ${tone}`}><span className={`h-2 w-2 rounded-full ${dot}`}/>{label}</span>
+        <button className="btn btn-primary" disabled={busy} onClick={requestPdb}><UploadIcon width={18} height={18}/>Open PDB</button>
       </div>
     </header>
     <input ref={pdbInput} type="file" accept=".pdb,.ent" className="hidden" aria-label="PDB 파일 선택" onChange={e => { const file = e.target.files?.[0]; if (file) void openPdb(file); e.target.value = '' }}/>
@@ -89,21 +89,21 @@ function App() {
         <Suspense fallback={null}>{source && <MolstarViewer ref={viewer} source={source} onLoaded={onLoaded} onError={onError}/>}</Suspense>
         {status !== 'ready' && <div className="absolute inset-0 z-10 flex items-center justify-center px-6" role={status === 'error' ? 'alert' : undefined}>
           <div className="grid-bg pointer-events-none absolute inset-0"/>
-          {status === 'idle' ? <div className="relative flex w-full max-w-md flex-col items-center rounded-2xl border border-dashed border-line-strong bg-chrome/60 px-8 py-10 text-center backdrop-blur-sm">
-              <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent/10 text-accent ring-1 ring-accent/25"><LogoMark width={30} height={30}/></div>
-              <p className="text-base font-semibold text-ink">PDB 구조를 불러오세요</p>
-              <p className="mt-2 text-[13px] leading-6 text-ink-3">파일을 이곳에 끌어다 놓거나 버튼을 눌러 선택하면<br className="hidden sm:block"/>Mol* 3D 뷰어에 바로 표시됩니다.</p>
-              <button className="btn btn-primary mt-6" onClick={requestPdb}><UploadIcon/>PDB 파일 선택</button>
-              <p className="mt-4 text-[11px] text-ink-3">.pdb · .ent &nbsp;·&nbsp; 최대 50 MB</p>
+          {status === 'idle' ? <div className="relative flex w-full max-w-xl flex-col items-center rounded-3xl border border-dashed border-line-strong bg-chrome/60 px-12 py-14 text-center backdrop-blur-sm">
+              <div className="mb-7 flex h-20 w-20 items-center justify-center rounded-3xl bg-accent/10 text-accent ring-1 ring-accent/25"><LogoMark width={40} height={40}/></div>
+              <p className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">PDB 구조를 불러오세요</p>
+              <p className="mt-4 text-lg leading-8 text-ink-3 sm:text-xl">파일을 이곳에 끌어다 놓거나 버튼을 눌러 선택하면<br className="hidden sm:block"/>Mol* 3D 뷰어에 바로 표시됩니다.</p>
+              <button className="btn btn-primary mt-8" onClick={requestPdb}><UploadIcon width={18} height={18}/>PDB 파일 선택</button>
+              <p className="mt-5 text-base text-ink-3">.pdb · .ent &nbsp;·&nbsp; 최대 50 MB</p>
             </div>
-          : status === 'loading' ? <div className="relative flex flex-col items-center gap-4 text-center"><div className="h-9 w-9 animate-spin rounded-full border-2 border-line-strong border-t-accent"/><div><p className="text-sm font-medium text-ink">분자 구조를 준비하고 있습니다</p><p className="mt-1 text-xs text-ink-3">좌표 해석 및 3D 표현 생성 중</p></div></div>
-          : <div className="relative flex max-w-sm flex-col items-center gap-3 rounded-2xl border border-red-400/20 bg-red-950/20 px-8 py-8 text-center"><AlertIcon className="text-red-300" width={24} height={24}/><p className="text-sm text-red-200">{error}</p><button className="btn btn-ghost mt-1" onClick={() => { if (source) { beginLoad(); setSource({ ...source }) } }}>다시 시도</button></div>}
+          : status === 'loading' ? <div className="relative flex flex-col items-center gap-4 text-center"><div className="h-10 w-10 animate-spin rounded-full border-2 border-line-strong border-t-accent"/><div><p className="text-lg font-medium text-ink">분자 구조를 준비하고 있습니다</p><p className="mt-1 text-base text-ink-3">좌표 해석 및 3D 표현 생성 중</p></div></div>
+          : <div className="relative flex max-w-lg flex-col items-center gap-4 rounded-2xl border border-red-400/20 bg-red-950/20 px-10 py-9 text-center"><AlertIcon className="text-red-300" width={28} height={28}/><p className="text-base text-red-200">{error}</p><button className="btn btn-ghost mt-1" onClick={() => { if (source) { beginLoad(); setSource({ ...source }) } }}>다시 시도</button></div>}
         </div>}
         {dragging && <div className="pointer-events-none absolute inset-3 z-20 flex items-center justify-center rounded-2xl border-2 border-dashed border-accent bg-accent/10 backdrop-blur-[2px]"><p className="flex items-center gap-2 text-sm font-semibold text-accent"><UploadIcon/>놓으면 구조를 불러옵니다</p></div>}
         {fileError && <div role="alert" className="glass absolute left-1/2 top-4 z-30 flex w-[min(92%,30rem)] -translate-x-1/2 items-center gap-3 rounded-xl border-amber-400/30 px-4 py-3 text-[13px] text-amber-100"><AlertIcon className="shrink-0 text-amber-300"/><span className="flex-1">{fileError}</span><button className="rounded p-1 text-ink-3 hover:text-ink" onClick={() => setFileError('')} aria-label="알림 닫기"><CloseIcon width={14} height={14}/></button></div>}
         {status === 'ready' && <div className="absolute bottom-4 left-1/2 z-10 -translate-x-1/2"><ViewerToolbar state={view} ready hasLigand={available.ligand} onToggle={toggle} onDownload={download}/></div>}
-        <div className="pointer-events-none absolute bottom-5 left-5 z-10 hidden items-center gap-1.5 text-[11px] text-ink-3 @4xl:flex"><span className="kbd">Drag</span>회전<span className="kbd ml-2">Scroll</span>확대<span className="kbd ml-2">Right drag</span>이동</div>
-        <span className="pointer-events-none absolute bottom-5 right-5 z-10 hidden text-[11px] text-ink-3 @2xl:block">Powered by Mol*</span>
+        <div className="pointer-events-none absolute bottom-5 left-6 z-10 hidden items-center gap-2 text-base text-ink-3 @6xl:flex"><span className="kbd">Drag</span>회전<span className="kbd ml-3">Scroll</span>확대<span className="kbd ml-3">Right drag</span>이동</div>
+        <span className="pointer-events-none absolute bottom-6 right-6 z-10 hidden text-base text-ink-3 @3xl:block">Powered by Mol*</span>
       </section>
       <div className="relative order-3 border-t border-line lg:col-span-2 xl:col-span-1 xl:flex xl:min-h-0 xl:flex-col xl:border-t-0"><AnalysisPanel info={info} ready={status === 'ready'}/><Splitter side="right" className="hidden xl:block" width={widths.right} min={PANEL.right.min} max={maxWidth('right')} onChange={w => resize('right', w)} onReset={() => resize('right', PANEL.right.initial)}/></div>
     </main>
