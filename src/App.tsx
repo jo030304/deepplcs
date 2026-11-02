@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, useCallback, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { StructurePanel } from './components/StructurePanel'
 import { AnalysisPanel } from './components/AnalysisPanel'

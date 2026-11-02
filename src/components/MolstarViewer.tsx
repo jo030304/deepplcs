@@ -1,20 +1,142 @@
 ﻿import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
-import { PluginContext } from 'molstar/lib/mol-plugin/context'
-import { DefaultPluginSpec } from 'molstar/lib/mol-plugin/spec'
-import { PluginConfig } from 'molstar/lib/mol-plugin/config'
-import { setSubtreeVisibility } from 'molstar/lib/mol-plugin/behavior/static/state'
-import { Color } from 'molstar/lib/mol-util/color'
+import { createPluginUI } from 'molstar/lib/mol-plugin-ui/index.js'
+import { renderReact18 } from 'molstar/lib/mol-plugin-ui/react18.js'
+import { DefaultPluginUISpec } from 'molstar/lib/mol-plugin-ui/spec.js'
+import type { PluginUIContext } from 'molstar/lib/mol-plugin-ui/context.js'
+import { PluginConfig } from 'molstar/lib/mol-plugin/config.js'
+import { setSubtreeVisibility } from 'molstar/lib/mol-plugin/behavior/static/state.js'
+import { StructureSelectionQueries } from 'molstar/lib/mol-plugin-state/helpers/structure-selection-query.js'
+import { MolScriptBuilder as MS } from 'molstar/lib/mol-script/language/builder.js'
+import { Color } from 'molstar/lib/mol-util/color/index.js'
+import { StateTransforms } from 'molstar/lib/mol-plugin-state/transforms.js'
+import { StructureElement } from 'molstar/lib/mol-model/structure.js'
+import type { Expression } from 'molstar/lib/mol-script/language/expression.js'
+import { Vec3, Vec4 } from 'molstar/lib/mol-math/linear-algebra.js'
 import { inspectPdb } from '../data/demoData'
 import type { StructureInfo, StructureSource, ViewerState } from '../data/demoData'
 export interface ViewerHandle { setVisible: (key: keyof ViewerState, visible: boolean) => void }
+/** A highlighted surface region; without `residues` it is the ligand pocket. `color` omitted = label only. */
+export interface PocketSpec { key: string; label: string; tone: string; color?: number; residues?: number[] }
 interface Props {
   source: StructureSource
   onLoaded: (info: StructureInfo, hasLigand: boolean) => void
   onError: (message: string) => void
+  surfaceInitiallyVisible?: boolean
+  /** Showcase rendering: glossy opaque surface with colored pockets and labels that follow the 3D scene. */
+  pockets?: PocketSpec[]
+  activePocket?: string
 }
-export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarViewer({ source, onLoaded, onError }, ref) {
+const ligandPocketExpression = MS.struct.modifier.exceptBy({
+  0: MS.struct.modifier.includeSurroundings({
+    0: StructureSelectionQueries.ligand.expression,
+    radius: 5,
+    'as-whole-residues': true,
+  }),
+  by: StructureSelectionQueries.ligand.expression,
+})
+// A pocket "lit" from its center: atoms within `radius` of the ligand (or of the seed residues).
+const pocketShellExpression = (radius: number, residues?: number[]) => MS.struct.modifier.includeSurroundings({
+  0: residues ? MS.struct.generator.atomGroups({ 'residue-test': MS.core.set.has([MS.set(...residues), MS.ammp('auth_seq_id')]) }) : StructureSelectionQueries.ligand.expression,
+  radius,
+  'as-whole-residues': false,
+})
+// Keep the pocket mostly uniform, with one subtle outer rim that fades toward
+// the protein color. Two broad fields avoid the atom-sized banding of the old
+// multi-shell treatment while restoring a soft edge light.
+const pocketRim = { radius: 10, tint: .34 }
+const pocketCore = { radius: 8, tint: .72 }
+const proteinSurfaceColor = Color(0xe3dfda)
+// Docking output often keeps AutoDock atom types (A, OA, HD…) in the element column, which Mol* reads as unknown elements.
+const autodockElements: Record<string, string> = { A: 'C', OA: 'O', NA: 'N', NS: 'N', HD: 'H', HS: 'H', SA: 'S' }
+function normalizeAutodockTypes(text: string) {
+  return text.replace(/^(HETATM|ATOM {2}).*$/gm, line => {
+    const element = autodockElements[line.slice(76, 79).trim()]
+    return element ? `${line.slice(0, 66).padEnd(76)}${element.padStart(2)}` : line
+  })
+}
+type Atom = { het: boolean; res: number; p: Vec3 }
+function readAtoms(text: string): Atom[] {
+  return text.split(/\r?\n/).filter(line => /^(ATOM {2}|HETATM)/.test(line)).map(line => ({ het: line.startsWith('HETATM'), res: Number(line.slice(22, 26)), p: Vec3.create(Number(line.slice(30, 38)), Number(line.slice(38, 46)), Number(line.slice(46, 54))) }))
+}
+function centroid(atoms: Atom[]) { const c = Vec3(); for (const a of atoms) Vec3.add(c, c, a.p); return Vec3.scale(c, c, 1 / Math.max(1, atoms.length)) }
+// Residues sitting between the camera and any ligand atom; leaving them out of the surface opens the pocket like a cutaway.
+function occludingResidues(atoms: Atom[], dir: Vec3, clearance: number) {
+  const ligand = atoms.filter(a => a.het), cut = new Set<number>(), v = Vec3()
+  for (const a of atoms) {
+    if (a.het || cut.has(a.res)) continue
+    for (const l of ligand) {
+      Vec3.sub(v, a.p, l.p)
+      const t = Vec3.dot(v, dir)
+      if (t > 1 && Vec3.squaredDistance(v, Vec3.scale(Vec3(), dir, t)) < clearance * clearance) { cut.add(a.res); break }
+    }
+  }
+  return [...cut]
+}
+
+// Showcase look: crisp porcelain surface (fine mesh, directional key light, tight occlusion, sharpening); no bloom or glow on the protein.
+async function buildShowcase(plugin: PluginUIContext, structure: Awaited<ReturnType<PluginUIContext['builders']['structure']['createStructure']>>, polymer: NonNullable<Awaited<ReturnType<PluginUIContext['builders']['structure']['tryCreateComponentStatic']>>>, ligand: Awaited<ReturnType<PluginUIContext['builders']['structure']['tryCreateComponentStatic']>>, pockets: PocketSpec[], cut: number[]) {
+  plugin.canvas3d?.setProps({
+    // key light from the upper left plus a weak fill keeps strong form contrast without crushing the shadows
+    // Surround the model with soft fill lights so the glossy response is not
+    // restricted to one side when the camera rotates around the structure.
+    renderer: { backgroundColor: Color(0xe6ebf0), ambientIntensity: .34, light: [{ inclination: 130, azimuth: 320, color: Color(0xfff8f0), intensity: .78 }, { inclination: 60, azimuth: 160, color: Color(0xe8f0ff), intensity: .22 }, { inclination: 100, azimuth: 30, color: Color(0xffffff), intensity: .34 }, { inclination: 80, azimuth: 210, color: Color(0xe8f1ff), intensity: .18 }] },
+    multiSample: { mode: 'temporal', sampleLevel: 3, reduceFlicker: true, reuseOcclusion: false },
+    cameraFog: { name: 'off', params: {} },
+    postprocessing: {
+      occlusion: { name: 'on', params: { samples: 64, multiScale: { name: 'on', params: { levels: [{ radius: 1.5, bias: 1 }, { radius: 4, bias: 1 }, { radius: 8, bias: 1 }], nearThreshold: 10, farThreshold: 1500 } }, radius: 4, bias: 1.1, blurKernelSize: 5, blurDepthBias: .5, resolutionScale: 1, color: Color(0x514b47), transparentThreshold: .4 } },
+      outline: { name: 'on', params: { scale: 1, threshold: .33, color: Color(0x7d828a), includeTransparent: false } },
+      sharpening: { name: 'on', params: { sharpness: .55, denoise: true } },
+      bloom: { name: 'off', params: {} },
+      background: { variant: { name: 'radialGradient', params: { centerColor: Color(0xfbfcfd), edgeColor: Color(0xdbe2e8), ratio: .6, coverage: 'viewport' } } },
+    },
+  })
+  const shell = cut.length ? await plugin.builders.structure.tryCreateComponentFromExpression(structure, MS.struct.modifier.exceptBy({
+    0: StructureSelectionQueries.polymer.expression,
+    by: MS.struct.generator.atomGroups({ 'residue-test': MS.core.set.has([MS.set(...cut), MS.ammp('auth_seq_id')]) }),
+  }), 'showcase-shell', { label: 'Cutaway surface' }) ?? polymer : polymer
+  // Use the same glossy surface material for the protein and pocket overpaint;
+  // color should be the visual distinction, not a different finish.
+  const surface = await plugin.builders.structure.representation.addRepresentation(shell, { type: 'molecular-surface', typeParams: { quality: 'custom', resolution: .18, probeRadius: 1.1, ignoreHydrogens: true, material: { metalness: .04, roughness: .12, bumpiness: 0 } }, color: 'uniform', colorParams: { value: proteinSurfaceColor } })
+  const data = structure.data!
+  const regions = pockets.filter(p => p.color !== undefined)
+  const shells = regions.flatMap(r => [pocketRim, pocketCore].map(region => ({ ...region, color: r.color!, bundle: StructureElement.Bundle.fromExpression(data, pocketShellExpression(r.residues ? region.radius - 2 : region.radius, r.residues) as Expression) })))
+  // Keep the rim close to the protein gray, then build toward a dark, saturated
+  // pocket color. This gives the surface the high-contrast cutaway look used in
+  // the reference image instead of a pale color wash.
+  const pocketColor = (color: number, tint: number) => {
+    const deepColor = Color.interpolate(Color(0x071522), Color(color), .72)
+    return Color.interpolate(proteinSurfaceColor, deepColor, .08 + tint * .92)
+  }
+  const update = plugin.build()
+  const proteinBundle = StructureElement.Bundle.fromExpression(data, StructureSelectionQueries.polymer.expression as Expression)
+  // A single shared low emissive pass keeps the glossy response consistent
+  // across the neutral protein and the colored pocket regions.
+  update.to(surface).apply(StateTransforms.Representation.EmissiveStructureRepresentation3DFromBundle, { layers: [{ bundle: proteinBundle, value: .04 }] })
+  update.to(surface).apply(StateTransforms.Representation.OverpaintStructureRepresentation3DFromBundle, { layers: shells.map(l => ({ bundle: l.bundle, color: pocketColor(l.color, l.tint), clear: false })) })
+  await update.commit()
+  if (ligand) await plugin.builders.structure.representation.addRepresentation(ligand, { type: 'ball-and-stick', typeParams: { sizeFactor: .42, sizeAspectRatio: .74, material: { metalness: 0, roughness: .18, bumpiness: 0 } }, color: 'element-symbol', colorParams: { carbonColor: { name: 'uniform', params: { value: Color(0x5fdcff), saturation: 0, lightness: 0 } } } })
+}
+
+// Look at the ligand from the solvent side so the pocket opens toward the viewer, with the ligand left of center.
+function showcaseCamera(atoms: Atom[]) {
+  const protein = centroid(atoms.filter(a => !a.het)), lig = atoms.some(a => a.het) ? centroid(atoms.filter(a => a.het)) : protein
+  const dir = Vec3.normalize(Vec3(), Vec3.sub(Vec3(), lig, protein))
+  if (Vec3.magnitude(dir) === 0) Vec3.set(dir, 0, 0, 1)
+  // Tilt away from the ligand's long axis so it is seen side-on rather than end-on inside the pocket.
+  const ligAtoms = atoms.filter(a => a.het)
+  let axis = Vec3(), longest = 0
+  for (const a of ligAtoms) for (const b of ligAtoms) { const d = Vec3.distance(a.p, b.p); if (d > longest) { longest = d; axis = Vec3.normalize(Vec3(), Vec3.sub(Vec3(), b.p, a.p)) } }
+  if (longest > 0) { const side = Vec3.normalize(Vec3(), Vec3.scaleAndAdd(Vec3(), dir, axis, -Vec3.dot(dir, axis))); Vec3.normalize(dir, Vec3.add(dir, Vec3.scale(dir, dir, .45), Vec3.scale(side, side, .55))) }
+  const up = Vec3.normalize(Vec3(), Vec3.sub(Vec3(), Vec3.create(0, 1, 0), Vec3.scale(Vec3(), dir, dir[1])))
+  const right = Vec3.cross(Vec3(), up, dir)
+  const target = Vec3.scaleAndAdd(Vec3(), Vec3.scaleAndAdd(Vec3(), lig, right, 6), up, -1)
+  return { dir, snapshot: { target, position: Vec3.scaleAndAdd(Vec3(), target, dir, 36), up } }
+}
+
+export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarViewer({ source, onLoaded, onError, surfaceInitiallyVisible = false, pockets, activePocket }, ref) {
   const host = useRef<HTMLDivElement>(null)
-  const instance = useRef<PluginContext | null>(null)
+  const labels = useRef<Record<string, HTMLSpanElement | null>>({})
+  const instance = useRef<PluginUIContext | null>(null)
   const representations = useRef<Partial<Record<keyof ViewerState, string>>>({})
   useImperativeHandle(ref, () => ({
     setVisible(key, visible) {
@@ -24,34 +146,31 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
   }), [])
   useEffect(() => {
     const parent = host.current!
-    const canvas = document.createElement('canvas')
-    canvas.className = 'mol-canvas'
-    canvas.setAttribute('aria-label', '단백질 3D 구조. 드래그로 회전하고 스크롤로 확대합니다.')
-    parent.appendChild(canvas)
-    const plugin = new PluginContext({ ...DefaultPluginSpec(), config: [[PluginConfig.VolumeStreaming.Enabled, false]] })
     const abort = new AbortController()
+    let plugin: PluginUIContext | null = null
     let cancelled = false, settled = false, disposed = false
     const dispose = () => {
       if (!disposed) {
         disposed = true
 
-        try {
-          // Mol*가 내부 ResizeObserver를 정리할 때 canvas가 아직 DOM에
-          // 남아 있어야 하므로, plugin.dispose() 이후에 canvas를 제거한다.
-          plugin.dispose()
-        } finally {
-          canvas.remove()
-        }
+        plugin?.dispose()
       }
     }
-    const resize = new ResizeObserver(() => { plugin.handleResize() })
+    const resize = new ResizeObserver(() => { plugin?.handleResize() })
     async function load() {
       try {
-        await plugin.init()
+        plugin = await createPluginUI({
+          target: parent,
+          render: renderReact18,
+          spec: {
+            ...DefaultPluginUISpec(),
+            config: [[PluginConfig.VolumeStreaming.Enabled, false]],
+            layout: { initial: { isExpanded: false, showControls: false, controlsDisplay: 'landscape' } },
+            components: { remoteState: 'none', hideTaskOverlay: true },
+          },
+        })
         if (cancelled) return
-        if (!await plugin.initViewerAsync(canvas, parent)) throw new Error('WebGL 초기화에 실패했습니다. 브라우저 하드웨어 가속을 확인해 주세요.')
-        if (cancelled) return
-        plugin.canvas3d?.setProps({ renderer: { backgroundColor: Color(0x0b1017) }, camera: { helper: { axes: { name: 'off', params: {} } } } })
+        plugin.canvas3d?.setProps({ renderer: { backgroundColor: Color(0xdbe7f0) }, camera: { helper: { axes: { name: 'off', params: {} } } } })
         resize.observe(parent)
         let text = source.text
         if (text === undefined) {
@@ -59,6 +178,7 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
           if (!response.ok) throw new Error(`PDB를 불러오지 못했습니다 (${response.status}). 로컬 PDB 파일을 열어 주세요.`)
           text = await response.text()
         }
+        text = normalizeAutodockTypes(text)
         const info = inspectPdb(text)
         if (cancelled) return
         const data = await plugin.builders.data.rawData({ data: text, label: source.name })
@@ -67,19 +187,61 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
         const structure = await plugin.builders.structure.createStructure(model)
         const polymer = await plugin.builders.structure.tryCreateComponentStatic(structure, 'polymer')
         const ligand = await plugin.builders.structure.tryCreateComponentStatic(structure, 'ligand')
+        if (pockets && polymer) {
+          const atoms = readAtoms(text), view = showcaseCamera(atoms)
+          await buildShowcase(plugin, structure, polymer, ligand, pockets, ligand ? occludingResidues(atoms, view.dir, 4.2) : [])
+          if (cancelled) return
+          instance.current = plugin
+          const anchors = pockets.map(p => {
+            const members = p.residues ? atoms.filter(a => !a.het && p.residues!.includes(a.res)) : atoms.filter(a => a.het)
+            const at = centroid(members)
+            return { key: p.key, at, radius: Math.max(0, ...members.map(a => Vec3.distance(a.p, at))) }
+          })
+          const projected = Vec4()
+          const placeLabels = () => {
+            const canvas3d = plugin?.canvas3d
+            if (!canvas3d) return
+            // project() returns drawing-buffer pixels with a bottom-left origin
+            const gl = canvas3d.webgl.gl, canvas = gl.canvas as HTMLCanvasElement
+            if (!gl.drawingBufferWidth) return
+            const scale = canvas.clientWidth / gl.drawingBufferWidth
+            for (const { key, at, radius } of anchors) {
+              const label = labels.current[key]
+              if (!label) continue
+              // lift the label above the pocket by its on-screen radius
+              const lift = radius / canvas3d.camera.getPixelSize(at) * scale + 10
+              canvas3d.camera.project(projected, at)
+              const visible = projected[2] > 0 && projected[2] < 1, x = projected[0] * scale, y = (gl.drawingBufferHeight - projected[1]) * scale
+              label.style.opacity = visible ? '' : '0'
+              label.style.transform = `translate(${x}px, ${Math.max(label.offsetHeight + 8, y - lift)}px) translate(-50%, -100%)`
+            }
+          }
+          plugin.canvas3d?.didDraw.subscribe(placeLabels)
+          plugin.handleResize()
+          plugin.managers.camera.reset()
+          plugin.managers.camera.setSnapshot(view.snapshot, 0)
+          onLoaded(info, !!ligand)
+          return
+        }
+        const pocket = ligand ? await plugin.builders.structure.tryCreateComponentFromExpression(structure, ligandPocketExpression, 'ligand-pocket', { label: 'Pocket A residues' }) : undefined
         const ids: Partial<Record<keyof ViewerState, string>> = {}
         if (polymer) {
-          ids.cartoon = (await plugin.builders.structure.representation.addRepresentation(polymer, { type: 'cartoon', color: 'uniform', colorParams: { value: Color(0x54d7c0) } })).ref
-          ids.surface = (await plugin.builders.structure.representation.addRepresentation(polymer, { type: 'molecular-surface', typeParams: { alpha: .32, ignoreHydrogens: true }, color: 'uniform', colorParams: { value: Color(0x54b6cf) } }, { initialState: { isHidden: true } })).ref
+          ids.cartoon = (await plugin.builders.structure.representation.addRepresentation(polymer, { type: 'cartoon', color: 'uniform', colorParams: { value: Color(0x7d9aa4) } })).ref
+          ids.surface = (await plugin.builders.structure.representation.addRepresentation(polymer, { type: 'molecular-surface', typeParams: { alpha: .58, ignoreHydrogens: true, quality: 'custom', resolution: .45, doubleSided: true }, color: 'uniform', colorParams: { value: Color(0xc6c9cd) } }, { initialState: { isHidden: !surfaceInitiallyVisible } })).ref
         }
-        if (ligand) ids.ligand = (await plugin.builders.structure.representation.addRepresentation(ligand, { type: 'ball-and-stick', color: 'element-symbol' })).ref
+        if (pocket) await plugin.builders.structure.representation.addRepresentation(pocket, { type: 'molecular-surface', typeParams: { alpha: .9, quality: 'custom', resolution: .2, doubleSided: true }, color: 'uniform', colorParams: { value: Color(0x08bfe8) } })
+        if (ligand) ids.ligand = (await plugin.builders.structure.representation.addRepresentation(ligand, { type: 'ball-and-stick', typeParams: { sizeFactor: .34 }, color: 'element-symbol' })).ref
         if (cancelled) return
         instance.current = plugin
         representations.current = ids
+        plugin.handleResize()
         plugin.managers.camera.reset()
+        plugin.canvas3d?.requestCameraReset({ durationMs: 0 })
+        const camera = plugin.canvas3d?.camera
+        if (camera) camera.setState({ radius: camera.state.radius * 0.78 }, 0)
         onLoaded(info, !!ids.ligand)
       } catch (error) {
-        if (!cancelled) onError(error instanceof Error ? error.message : '구조를 불러오지 못했습니다.')
+        if (!cancelled) onError(error instanceof Error ? error.stack ?? error.message : '구조를 불러오지 못했습니다.')
       } finally { settled = true; if (cancelled) dispose() }
     }
     void load()
@@ -92,7 +254,11 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
       // In-flight Mol* tasks finish before disposing their context, including StrictMode remounts.
       if (settled) dispose()
     }
-  }, [source, onLoaded, onError])
-  return <div ref={host} className="absolute inset-0 overflow-hidden" />
+  }, [source, onLoaded, onError, surfaceInitiallyVisible, pockets])
+  if (!pockets) return <div ref={host} className="absolute inset-0 overflow-hidden" />
+  return <div className="absolute inset-0 overflow-hidden">
+    <div ref={host} className="absolute inset-0" style={{ position: 'absolute', inset: 0, zIndex: 0, isolation: 'isolate' }} />
+    {pockets.map(p => <span key={p.key} ref={el => { labels.current[p.key] = el }} className={`scene-label scene-label-${p.tone} ${activePocket === p.key ? 'is-active' : ''}`}>{p.label}</span>)}
+  </div>
 })
 
