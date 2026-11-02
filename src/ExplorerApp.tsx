@@ -69,8 +69,10 @@ function CheckBox({ checked, color = 'blue', onClick }: { checked: boolean; colo
 
 function App() {
   const [activeKinase, setActiveKinase] = useState('EGFR'); const [activePocket, setActivePocket] = useState('A'); const [selected, setSelected] = useState(['2244', '3672']); const [showExplorer, setShowExplorer] = useState(false); const [showPockets, setShowPockets] = useState(true)
+  const [detailTarget, setDetailTarget] = useState<{ kind: 'compound' | 'pocket'; id: string; pocket: string } | null>(null)
   const [query, setQuery] = useState(''); const [sortBy, setSortBy] = useState<SortKey>('cid'); const [threshold, setThreshold] = useState(-7); const [dimWeak, setDimWeak] = useState(false); const [hover, setHover] = useState<{ row: string; col: number } | null>(null)
   const currentColumn = kinases.findIndex(([name]) => name === activeKinase); const selectedCount = selected.length
+  const detailScore = detailTarget ? detailTarget.kind === 'compound' ? pocketScores[detailTarget.id]?.[detailTarget.pocket] ?? -7 : Number(pocketData.find(item => item.name.endsWith(detailTarget.pocket))?.value ?? -7) : null
   const rows = useMemo(() => { const term = query.trim().replace(/^cid\s*/i, ''); return compounds.filter(compound => compound.id.includes(term)).sort((a, b) => sortBy === 'cid' ? a.id.localeCompare(b.id) : sortBy === 'best' ? Math.min(...a.values) - Math.min(...b.values) : a.values[currentColumn] - b.values[currentColumn]) }, [query, sortBy, currentColumn])
   const hits = compounds.reduce((count, compound) => count + compound.values.filter(value => value <= threshold).length, 0)
   function exportCsv() {
@@ -139,7 +141,7 @@ function App() {
                   <div className="result-modern-head">
                     <CheckBox checked color={index === 1 ? 'orange' : 'cyan'} onClick={() => toggleCompound(id)}/>
                     <div className="result-modern-identity"><strong>CID {id}</strong><span className={cx('result-pocket-pill', index === 1 && 'orange')}><i/>Pocket A</span></div>
-                    <button type="button" className="details-button"><Icon name="info" size={15}/>Details</button>
+                    <button type="button" className="details-button" onClick={() => setDetailTarget({ kind: 'compound', id, pocket: 'A' })}><Icon name="info" size={15}/>Details</button>
                   </div>
                   <div className="result-modern-main">
                     <div className={cx('result-molecule-tile', index === 1 && 'orange-tint')}><Molecule color={index === 1 ? '#ff772a' : '#0ea9e7'} small/></div>
@@ -158,12 +160,32 @@ function App() {
                 const pocketId = item.name.slice(-1)
                 return <article key={item.name} className={cx('pocket-modern-card', item.tone, activePocket === pocketId && 'is-selected')} onClick={() => setActivePocket(pocketId)} tabIndex={0} role="button">
                   <span className="pocket-modern-top"><CheckBox checked={showPockets && activePocket === pocketId} color={item.tone === 'violet' ? 'violet' : item.tone === 'blue' ? 'blue' : 'cyan'}/><span className={cx('pocket-modern-thumb', item.tone)}><i/><i/><i/></span></span>
-                  <strong>{item.name}</strong><small>{item.compounds}</small><b>Best&nbsp; {item.value} <em>kcal/mol</em></b><span className="pocket-details-button"><Icon name="info" size={14}/>Details</span>
+                  <strong>{item.name}</strong><small>{item.compounds}</small><b>Best&nbsp; {item.value} <em>kcal/mol</em></b><button type="button" className="pocket-details-button" onClick={event => { event.stopPropagation(); setDetailTarget({ kind: 'pocket', id: pocketId, pocket: pocketId }) }}><Icon name="info" size={14}/>Details</button>
                 </article>
               })}
             </div>
           </section>
         </div>
+
+        {detailTarget && <section className="detail-drawer" aria-live="polite">
+          <span className="detail-drawer-handle" />
+          <div className="detail-drawer-heading">
+            <div><span className="eyebrow blue-text">{detailTarget.kind === 'compound' ? 'DOCKING DETAIL' : 'POCKET DETAIL'}</span><h3>{detailTarget.kind === 'compound' ? `CID ${detailTarget.id} · Pocket ${detailTarget.pocket}` : `Pocket ${detailTarget.pocket}`}</h3></div>
+            <button type="button" className="detail-drawer-close" onClick={() => setDetailTarget(null)}><Icon name="close" size={18}/></button>
+          </div>
+          <div className="detail-drawer-content">
+            {detailTarget.kind === 'compound'
+              ? <div className={cx('detail-drawer-ligand', detailTarget.id === '3672' && 'orange-tint')}><Molecule color={detailTarget.id === '3672' ? '#ff772a' : '#0ea9e7'} small/></div>
+              : <span className={cx('detail-drawer-pocket-thumb', detailTarget.pocket === 'B' && 'blue', detailTarget.pocket === 'C' && 'violet')}><i/><i/><i/></span>}
+            <div className="detail-drawer-metrics">
+              {detailTarget.kind === 'compound'
+                ? <><span><small>Protein</small><b>{activeKinase}</b></span><span><small>Affinity</small><b>{(detailScore ?? -7).toFixed(2)} kcal/mol</b></span><span><small>Pose</small><b>1</b></span><span><small>RMSD</small><b>1.00 Å</b></span><span><small>H-bonds</small><b>3</b></span><span><small>Hydrophobic</small><b>7</b></span></>
+                : <><span><small>Contents</small><b>{pocketData.find(item => item.name.endsWith(detailTarget.pocket))?.compounds ?? '1 compound'}</b></span><span><small>Best affinity</small><b>{(detailScore ?? -7).toFixed(2)} kcal/mol</b></span><span><small>Site type</small><b>{detailTarget.pocket === 'A' ? 'Primary binding site' : detailTarget.pocket === 'C' ? 'Allosteric site' : 'Secondary site'}</b></span></>}
+            </div>
+            <button type="button" className="detail-focus-button" onClick={() => setActivePocket(detailTarget.pocket)}><Icon name="layers" size={15}/>{detailTarget.kind === 'compound' ? 'Focus pose' : 'Focus pocket'}</button>
+            <button type="button" className="detail-close-button" onClick={() => setDetailTarget(null)}>Close</button>
+          </div>
+        </section>}
 
         <footer className="explorer-footer"><span><Icon name="info" size={15}/> Scores are predicted docking affinities. Lower values indicate stronger binding.</span><span>Last updated 4 minutes ago</span></footer>
       </section>
