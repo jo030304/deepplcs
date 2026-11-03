@@ -405,12 +405,33 @@ button { font: inherit; cursor: pointer; border: 0; } button:focus-visible { out
 }
 
 /* Keep AI candidates and docking poses as two independent, equally sized controls. */
-.result-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
-.result-choice { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
-.result-choice > span { color: #8498b7; font-size: 8px; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
-.result-choice select { width: 100%; height: 34px; min-width: 0; padding: 0 6px; color: #24437d; border: 1px solid #d3e2f3; border-radius: 7px; background: #f5f8fd; font-size: 9px; font-weight: 800; }
-.result-choice select:focus { outline: 2px solid #8fb5f1; outline-offset: 1px; }
-.result-modern-card.orange .result-choice select { border-color: #f3c9ab; background: #fff8f3; }
+.result-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; padding: 8px; border: 1px solid #e3ecf8; border-radius: 10px; background: #f6f9fe; }
+.result-choice-grid.orange-tint { border-color: #f6e1d2; background: #fff8f3; }
+.result-choice { position: relative; display: flex; min-width: 0; flex-direction: column; gap: 5px; --tone: #28b6df; --tone-soft: #e6f7fd; --tone-line: #9fd9ef; }
+.result-modern-card.orange .result-choice { --tone: #ff873c; --tone-soft: #fff1e7; --tone-line: #ffc29b; }
+.result-choice > span { padding-left: 2px; color: #8a9cbb; font-size: 8px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.result-choice-trigger, .result-choice-menu li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 14px; align-items: center; gap: 7px; }
+.result-choice-trigger { width: 100%; height: 32px; padding: 0 9px 0 6px; color: #1f3f7a; border: 1px solid #dbe6f4; border-radius: 8px; background: #fff; box-shadow: 0 1px 2px #1d4f9a0d; font: inherit; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.result-modern-card.orange .result-choice-trigger { border-color: #f3dccb; }
+.result-choice-trigger:hover { border-color: var(--tone-line); }
+.result-choice-trigger:focus-visible, .result-choice.is-open .result-choice-trigger { outline: none; border-color: var(--tone); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 16%, transparent); }
+.result-choice-trigger svg { width: 14px; height: 14px; fill: none; stroke: var(--tone); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; transition: transform .18s; }
+.result-choice.is-open .result-choice-trigger svg { transform: rotate(180deg); }
+.result-choice b { min-width: 22px; padding: 3px 5px; color: var(--tone); border-radius: 5px; background: var(--tone-soft); font-size: 9px; font-weight: 850; text-align: center; }
+.result-choice em { overflow: hidden; font-size: 10.5px; font-style: normal; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
+.result-choice small { color: #6f84a8; font-family: ui-monospace, monospace; font-size: 10px; font-weight: 700; }
+.result-choice-menu { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 30; display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 5px; list-style: none; border: 1px solid #dfe8f5; border-radius: 10px; background: #fff; box-shadow: 0 14px 30px #14306a24, 0 2px 6px #14306a12; animation: result-menu-in .14s ease-out; }
+.result-choice.drop-up .result-choice-menu { top: auto; bottom: 38px; }
+.result-choice-menu li { height: 32px; padding: 0 7px 0 5px; color: #1f3f7a; border-radius: 7px; cursor: pointer; }
+.result-choice-menu li.is-active { background: #f3f7fd; }
+.result-choice-menu li.is-current { background: var(--tone-soft); }
+.result-choice-menu li.is-current em { color: #132c6c; }
+.result-choice-menu li svg { color: var(--tone); }
+.result-choice-menu li b { background: #f1f5fb; color: #6f84a8; }
+.result-choice-menu li.is-current b { color: #fff; background: var(--tone); }
+@keyframes result-menu-in { from { opacity: 0; transform: translateY(-4px); } }
+.result-choice.drop-up .result-choice-menu { animation-name: result-menu-up; }
+@keyframes result-menu-up { from { opacity: 0; transform: translateY(4px); } }
 .result-ai-confidence { display: block; margin-top: 7px; color: #5d7ab0; font-size: 9px; font-weight: 750; }
 .explorer-matrix-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .explorer-matrix-title p { margin: 4px 0 0; color: #8295b5; font-size: 9px; }
@@ -473,6 +494,14 @@ button { font: inherit; cursor: pointer; border: 0; } button:focus-visible { out
     opacity: 1;
     pointer-events: auto;
     transform: translateY(0);
+  }
+
+  /* The detail overlay covers the bottom of these scroll areas. Add an
+     equivalent scroll tail so the last card/dropdowns can be brought above it. */
+  .explorer-modal .explorer-bottom-layout.has-detail .results-panel,
+  .explorer-modal .explorer-bottom-layout.has-detail .pockets-panel {
+    padding-bottom: 164px;
+    scroll-padding-bottom: 164px;
   }
 }
 

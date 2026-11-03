@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { MolstarViewer, type PocketSpec } from './components/MolstarViewer'
 
 type IconName = 'grid' | 'flask' | 'chart' | 'settings' | 'search' | 'bell' | 'chevron' | 'close' | 'check' | 'sliders' | 'layers' | 'download' | 'external' | 'plus' | 'info'
@@ -102,6 +102,26 @@ function ProteinScene({ pocket }: { pocket: string }) {
   return <div className="molstar-stage"><MolstarViewer source={demoSource} onLoaded={onLoaded} onError={onError} pockets={scenePockets} activePocket={pocket} />{error && <div className="molstar-error">Mol*를 초기화하지 못했습니다: {error}</div>}</div>
 }
 
+type ChoiceOption = { value: number; badge: string; title: string; meta: string }
+function ResultSelect({ label, value, options, onChange }: { label: string; value: number; options: ChoiceOption[]; onChange: (value: number) => void }) {
+  const [open, setOpen] = useState(false); const [dropUp, setDropUp] = useState(false); const [active, setActive] = useState(value); const root = useRef<HTMLDivElement>(null)
+  const current = options.find(option => option.value === value) ?? options[0]
+  useEffect(() => { if (!open) return; const close = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false) }; document.addEventListener('pointerdown', close); return () => document.removeEventListener('pointerdown', close) }, [open])
+  function toggle() { if (!open && root.current) { const rect = root.current.getBoundingClientRect(); const bounds = root.current.closest('.results-panel')?.getBoundingClientRect(); setDropUp((bounds?.bottom ?? window.innerHeight) - rect.bottom < options.length * 40 + 16) } setActive(value); setOpen(!open) }
+  function choose(next: number) { onChange(next); setOpen(false) }
+  function onKeyDown(event: React.KeyboardEvent) {
+    const index = options.findIndex(option => option.value === active)
+    if (event.key === 'Escape') setOpen(false)
+    else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); if (!open) { toggle(); return } const step = event.key === 'ArrowDown' ? 1 : -1; setActive(options[(index + step + options.length) % options.length].value) }
+    else if ((event.key === 'Enter' || event.key === ' ') && open) { event.preventDefault(); choose(active) }
+  }
+  return <div className={cx('result-choice', open && 'is-open', dropUp && 'drop-up')} ref={root}>
+    <span>{label}</span>
+    <button type="button" className="result-choice-trigger" aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={toggle} onKeyDown={onKeyDown}><b>{current.badge}</b><em>{current.title}</em><small>{current.meta}</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    {open && <ul className="result-choice-menu" role="listbox">{options.map(option => <li key={option.value} role="option" aria-selected={option.value === value} className={cx(option.value === value && 'is-current', option.value === active && 'is-active')} onPointerEnter={() => setActive(option.value)} onClick={() => choose(option.value)}><b>{option.badge}</b><em>{option.title}</em><small>{option.meta}</small>{option.value === value && <Icon name="check" size={13}/>}</li>)}</ul>}
+  </div>
+}
+
 function CheckBox({ checked, color = 'blue', onClick }: { checked: boolean; color?: string; onClick?: () => void }) { return <button type="button" aria-label={checked ? 'Selected' : 'Not selected'} onClick={onClick} className={`check-box ${checked ? `checked ${color}` : ''}`}><Icon name="check" size={16}/></button> }
 
 function App() {
@@ -176,7 +196,7 @@ function App() {
           </aside>
         </div>
 
-        <div className="explorer-bottom-layout">
+        <div className={cx('explorer-bottom-layout', detailOpen && 'has-detail')}>
           <section className="results-panel">
             <div className="results-modern-heading"><div><span className="eyebrow blue-text">PREDICTION + DOCKING</span><h3>Compound–Pocket results</h3></div><span>{selected.length} selected</span></div>
             <div className="result-modern-grid">
@@ -195,8 +215,8 @@ function App() {
                     <div className="result-affinity"><span>DOCKING AFFINITY</span><strong>{score.toFixed(2)} <small>kcal/mol</small></strong><i><b style={{ width: Math.min(92, Math.max(36, Math.abs(score) * 9)) + '%' }}/></i><small className="result-ai-confidence">AI confidence&nbsp; {aiCandidate.confidence.toFixed(2)}</small></div>
                   </div>
                   <div className={cx('result-choice-grid', index === 1 && 'orange-tint')}>
-                    <label className="result-choice"><span>AI result</span><select value={aiSelections[id] ?? 1} aria-label={`Select AI result for CID ${id}`} onChange={event => { const rank = Number(event.target.value); const candidate = aiList[rank - 1]; setAiSelections(current => ({ ...current, [id]: rank })); setFocusedCompound(id); setActivePocket(candidate.pocket) }}>{aiList.map(candidate => <option key={candidate.rank} value={candidate.rank}>Rank {candidate.rank} · Pocket {candidate.pocket} · {candidate.confidence.toFixed(2)}</option>)}</select></label>
-                    <label className="result-choice"><span>Docking pose</span><select value={selectedPose} aria-label={`Select docking pose for CID ${id}`} onChange={event => setPoseSelections(current => ({ ...current, [id]: Number(event.target.value) }))}>{[1, 2, 3, 4, 5].map(pose => <option key={pose} value={pose}>Pose {pose} · {dockingPoseScore(id, aiCandidate.pocket, pose).toFixed(2)}</option>)}</select></label>
+                    <ResultSelect label="AI result" value={aiSelections[id] ?? 1} options={aiList.map(candidate => ({ value: candidate.rank, badge: `#${candidate.rank}`, title: `Pocket ${candidate.pocket}`, meta: candidate.confidence.toFixed(2) }))} onChange={rank => { const candidate = aiList[rank - 1]; setAiSelections(current => ({ ...current, [id]: rank })); setFocusedCompound(id); setActivePocket(candidate.pocket) }}/>
+                    <ResultSelect label="Docking pose" value={selectedPose} options={[1, 2, 3, 4, 5].map(pose => ({ value: pose, badge: `P${pose}`, title: `Pose ${pose}`, meta: dockingPoseScore(id, aiCandidate.pocket, pose).toFixed(2) }))} onChange={pose => setPoseSelections(current => ({ ...current, [id]: pose }))}/>
                   </div>
                 </article>
               })}
