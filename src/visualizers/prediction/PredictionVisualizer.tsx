@@ -22,6 +22,11 @@ const predictionVariants = [
 ]
 
 function variantIndex(key: string) {
+  // The key ends with the revision that only changes when a different
+  // heatmap cell is selected. Using it directly avoids hash collisions
+  // where two different cells accidentally rendered the same pair of spots.
+  const revision = Number(key.slice(key.lastIndexOf(':') + 1))
+  if (Number.isFinite(revision)) return ((revision % predictionVariants.length) + predictionVariants.length) % predictionVariants.length
   return [...key].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 7) % predictionVariants.length
 }
 

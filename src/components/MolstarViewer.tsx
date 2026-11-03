@@ -41,7 +41,9 @@ const pocketShellExpression = (radius: number, residues?: number[]) => MS.struct
   radius,
   'as-whole-residues': false,
 })
-const proteinSurfaceColor = Color(0xe3dfda)
+// Keep the protein surface bright and cool so the colored prediction/docking
+// regions stay distinct without the base structure looking muddy.
+const proteinSurfaceColor = Color(0xf0f5f8)
 type SceneAnchor = { key: string; at: Vec3; radius: number }
 // Docking output often keeps AutoDock atom types (A, OA, HD…) in the element column, which Mol* reads as unknown elements.
 const autodockElements: Record<string, string> = { A: 'C', OA: 'O', NA: 'N', NS: 'N', HD: 'H', HS: 'H', SA: 'S' }

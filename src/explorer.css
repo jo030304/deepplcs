@@ -408,6 +408,7 @@ button { font: inherit; cursor: pointer; border: 0; } button:focus-visible { out
 
 /* Keep AI candidates and docking poses as two independent, equally sized controls. */
 .result-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; padding: 8px; border: 1px solid #e3ecf8; border-radius: 10px; background: #f6f9fe; }
+.result-choice-grid.is-single { grid-template-columns: minmax(0, 1fr); }
 .result-choice-grid.orange-tint { border-color: #f6e1d2; background: #fff8f3; }
 .result-choice { position: relative; display: flex; min-width: 0; flex-direction: column; gap: 5px; --tone: #28b6df; --tone-soft: #e6f7fd; --tone-line: #9fd9ef; }
 .result-modern-card.orange .result-choice { --tone: #ff873c; --tone-soft: #fff1e7; --tone-line: #ffc29b; }
@@ -547,3 +548,6 @@ button { font: inherit; cursor: pointer; border: 0; } button:focus-visible { out
     background: #a9bbd8;
   }
 }
+
+.explorer-protein-tabs { max-width: min(42vw, 470px); overflow-x: auto; scrollbar-width: thin; }
+.explorer-protein-tabs button { min-width: 72px; }
