@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { MolstarViewer, type PocketSpec } from './components/MolstarViewer'
+import { DockingVisualizer } from './visualizers/docking/DockingVisualizer'
+import { PredictionVisualizer } from './visualizers/prediction/PredictionVisualizer'
 
 type IconName = 'grid' | 'flask' | 'chart' | 'settings' | 'search' | 'bell' | 'chevron' | 'close' | 'check' | 'sliders' | 'layers' | 'download' | 'external' | 'plus' | 'info'
 
@@ -88,18 +89,14 @@ function Molecule({ color = '#20a9ed', small = false }: { color?: string; small?
   return <svg className={small ? 'molecule molecule-small' : 'molecule'} viewBox="0 0 170 88" aria-label="compound structure"><g stroke={color} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" fill="none"><path d="M26 48 45 22l34 3 17 29-19 25-35-4Z"/><path d="m79 25 30-14 25 19-13 30-25-6"/><path d="m45 22 4-15m30 18 13 18m-43 7 31 9m23-41 19 12m-8 24 18 14"/></g><g fill={color} stroke="#fff" strokeWidth="2"><circle cx="26" cy="48" r="6"/><circle cx="45" cy="22" r="6"/><circle cx="79" cy="25" r="6"/><circle cx="96" cy="54" r="6"/><circle cx="77" cy="79" r="6"/><circle cx="42" cy="75" r="6"/><circle cx="109" cy="11" r="6"/><circle cx="134" cy="30" r="6"/><circle cx="121" cy="60" r="6"/></g><g fill="#ff5364"><circle cx="49" cy="7" r="4"/><circle cx="143" cy="44" r="4"/></g></svg>
 }
 
-// Pocket A is the docked-ligand site; B and C are demo surface patches picked by residue number.
-const scenePockets: PocketSpec[] = [
-  { key: 'A', label: 'Pocket A', tone: 'cyan', color: 0x0aa6e2 },
-  { key: 'B', label: 'Pocket B', tone: 'gray', residues: [39, 40, 41] },
-  { key: 'C', label: 'Pocket C', tone: 'violet', color: 0x8a2cf2, residues: [153] },
-]
-
-function ProteinScene({ pocket }: { pocket: string }) {
+function ProteinScene({ pocket, mode, variantKey }: { pocket: string; mode: 'prediction' | 'docking'; variantKey: string }) {
   const [error, setError] = useState('')
   const onLoaded = useCallback(() => setError(''), [])
   const onError = useCallback((message: string) => setError(message), [])
-  return <div className="molstar-stage"><MolstarViewer source={demoSource} onLoaded={onLoaded} onError={onError} pockets={scenePockets} activePocket={pocket} />{error && <div className="molstar-error">Mol*를 초기화하지 못했습니다: {error}</div>}</div>
+  const viewer = mode === 'prediction'
+    ? <PredictionVisualizer source={demoSource} variantKey={variantKey} onLoaded={onLoaded} onError={onError} />
+    : <DockingVisualizer source={demoSource} activePocket={pocket} onLoaded={onLoaded} onError={onError} />
+  return <div className="molstar-stage">{viewer}{error && <div className="molstar-error">Mol*를 초기화하지 못했습니다: {error}</div>}</div>
 }
 
 type ChoiceOption = { value: number; badge: string; title: string; meta: string }
@@ -129,6 +126,7 @@ function App() {
   const [detailTarget, setDetailTarget] = useState<{ kind: 'compound' | 'pocket'; id: string; pocket: string } | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
   const [focusedCompound, setFocusedCompound] = useState('2244')
+  const [predictionRevision, setPredictionRevision] = useState(0)
   const [matrixMode, setMatrixMode] = useState<'prediction' | 'docking'>('prediction')
   const [aiSelections, setAiSelections] = useState<Record<string, number>>({ '2244': 1, '3672': 1, '2245': 1 })
   const [poseSelections, setPoseSelections] = useState<Record<string, number>>({ '2244': 1, '3672': 1, '2245': 1 })
@@ -175,7 +173,7 @@ function App() {
         <div className="explorer-grid explorer-grid-layout">
           <div className="scene-column">
             <div className="scene-toolbar"><span className="scene-status"><i/>2 structures overlaid</span><div><button><Icon name="layers" size={16}/>Surface</button><button><Icon name="sliders" size={16}/>View</button></div></div>
-            <div className="scene-frame"><ProteinScene pocket={activePocket}/><div className="scene-caption">Independent docking results overlaid for comparison</div></div>
+            <div className="scene-frame"><ProteinScene pocket={activePocket} mode={matrixMode} variantKey={`${focusedCompound}:${activePocket}:${predictionRevision}`}/><div className="scene-caption">Independent docking results overlaid for comparison</div></div>
           </div>
 
           <aside className="explorer-matrix">
@@ -189,7 +187,7 @@ function App() {
                   const dpsp = dpspScores[id]?.[pocketId] ?? 0
                   const docking = dockingPoseScore(id, pocketId, 1)
                   const isFocused = activePocket === pocketId && focusedCompound === id
-                  return <button type="button" key={item.name} className={cx('explorer-matrix-cell', item.tone, matrixMode === 'prediction' && 'is-prediction', isFocused && 'is-selected')} style={matrixMode === 'prediction' ? dpspStyle(dpsp) : heatStyle(docking)} onClick={() => { setFocusedCompound(id); setActivePocket(pocketId); if (!selected.includes(id)) toggleCompound(id); openDetail({ kind: 'compound', id, pocket: pocketId }) }}>{matrixMode === 'prediction' ? <><strong>{dpsp.toFixed(2)}</strong><small>DPSP</small></> : docking.toFixed(2)}</button>
+                  return <button type="button" key={item.name} className={cx('explorer-matrix-cell', item.tone, matrixMode === 'prediction' && 'is-prediction', isFocused && 'is-selected')} style={matrixMode === 'prediction' ? dpspStyle(dpsp) : heatStyle(docking)} onClick={() => { setFocusedCompound(id); setActivePocket(pocketId); setPredictionRevision(value => value + 1); if (!selected.includes(id)) toggleCompound(id); openDetail({ kind: 'compound', id, pocket: pocketId }) }}>{matrixMode === 'prediction' ? <><strong>{dpsp.toFixed(2)}</strong><small>DPSP</small></> : docking.toFixed(2)}</button>
                 })}
               </div>)}
             </div>

@@ -10,13 +10,14 @@ import { MolScriptBuilder as MS } from 'molstar/lib/mol-script/language/builder.
 import { Color } from 'molstar/lib/mol-util/color/index.js'
 import { StateTransforms } from 'molstar/lib/mol-plugin-state/transforms.js'
 import { StructureElement } from 'molstar/lib/mol-model/structure.js'
+import type { Structure } from 'molstar/lib/mol-model/structure.js'
 import type { Expression } from 'molstar/lib/mol-script/language/expression.js'
 import { Vec3, Vec4 } from 'molstar/lib/mol-math/linear-algebra.js'
 import { inspectPdb } from '../data/demoData'
 import type { StructureInfo, StructureSource, ViewerState } from '../data/demoData'
 export interface ViewerHandle { setVisible: (key: keyof ViewerState, visible: boolean) => void }
 /** A highlighted surface region; without `residues` it is the ligand pocket. `color` omitted = label only. */
-export interface PocketSpec { key: string; label: string; tone: string; color?: number; residues?: number[] }
+export interface PocketSpec { key: string; label: string; tone: string; color?: number; residues?: number[]; radius?: number }
 interface Props {
   source: StructureSource
   onLoaded: (info: StructureInfo, hasLigand: boolean) => void
@@ -40,12 +41,8 @@ const pocketShellExpression = (radius: number, residues?: number[]) => MS.struct
   radius,
   'as-whole-residues': false,
 })
-// Keep the pocket mostly uniform, with one subtle outer rim that fades toward
-// the protein color. Two broad fields avoid the atom-sized banding of the old
-// multi-shell treatment while restoring a soft edge light.
-const pocketRim = { radius: 10, tint: .34 }
-const pocketCore = { radius: 8, tint: .72 }
 const proteinSurfaceColor = Color(0xe3dfda)
+type SceneAnchor = { key: string; at: Vec3; radius: number }
 // Docking output often keeps AutoDock atom types (A, OA, HD…) in the element column, which Mol* reads as unknown elements.
 const autodockElements: Record<string, string> = { A: 'C', OA: 'O', NA: 'N', NS: 'N', HD: 'H', HS: 'H', SA: 'S' }
 function normalizeAutodockTypes(text: string) {
@@ -73,6 +70,22 @@ function occludingResidues(atoms: Atom[], dir: Vec3, clearance: number) {
   return [...cut]
 }
 
+function showcaseLayers(data: Structure, pockets: PocketSpec[]) {
+  const regions = pockets.filter(p => p.color !== undefined)
+  return regions.map(region => {
+    const radius = region.radius ?? (region.residues ? 6 : 8)
+    return { bundle: StructureElement.Bundle.fromExpression(data, pocketShellExpression(radius, region.residues) as Expression), color: Color(region.color!), clear: false }
+  })
+}
+
+function sceneAnchors(atoms: Atom[], pockets: PocketSpec[]): SceneAnchor[] {
+  return pockets.map(p => {
+    const members = p.residues ? atoms.filter(a => !a.het && p.residues!.includes(a.res)) : atoms.filter(a => a.het)
+    const at = centroid(members)
+    return { key: p.key, at, radius: Math.max(0, ...members.map(a => Vec3.distance(a.p, at))) }
+  })
+}
+
 // Showcase look: crisp porcelain surface (fine mesh, directional key light, tight occlusion, sharpening); no bloom or glow on the protein.
 async function buildShowcase(plugin: PluginUIContext, structure: Awaited<ReturnType<PluginUIContext['builders']['structure']['createStructure']>>, polymer: NonNullable<Awaited<ReturnType<PluginUIContext['builders']['structure']['tryCreateComponentStatic']>>>, ligand: Awaited<ReturnType<PluginUIContext['builders']['structure']['tryCreateComponentStatic']>>, pockets: PocketSpec[], cut: number[]) {
   plugin.canvas3d?.setProps({
@@ -98,23 +111,21 @@ async function buildShowcase(plugin: PluginUIContext, structure: Awaited<ReturnT
   // color should be the visual distinction, not a different finish.
   const surface = await plugin.builders.structure.representation.addRepresentation(shell, { type: 'molecular-surface', typeParams: { quality: 'custom', resolution: .18, probeRadius: 1.1, ignoreHydrogens: true, material: { metalness: .04, roughness: .12, bumpiness: 0 } }, color: 'uniform', colorParams: { value: proteinSurfaceColor } })
   const data = structure.data!
-  const regions = pockets.filter(p => p.color !== undefined)
-  const shells = regions.flatMap(r => [pocketRim, pocketCore].map(region => ({ ...region, color: r.color!, bundle: StructureElement.Bundle.fromExpression(data, pocketShellExpression(r.residues ? region.radius - 2 : region.radius, r.residues) as Expression) })))
-  // Keep the rim close to the protein gray, then build toward a dark, saturated
-  // pocket color. This gives the surface the high-contrast cutaway look used in
-  // the reference image instead of a pale color wash.
-  const pocketColor = (color: number, tint: number) => {
-    const deepColor = Color.interpolate(Color(0x071522), Color(color), .72)
-    return Color.interpolate(proteinSurfaceColor, deepColor, .08 + tint * .92)
-  }
   const update = plugin.build()
   const proteinBundle = StructureElement.Bundle.fromExpression(data, StructureSelectionQueries.polymer.expression as Expression)
-  // A single shared low emissive pass keeps the glossy response consistent
-  // across the neutral protein and the colored pocket regions.
+  // Keep the surface finish consistent while applying one uniform color layer
+  // per region, with no rim, gradient, or fading edge.
   update.to(surface).apply(StateTransforms.Representation.EmissiveStructureRepresentation3DFromBundle, { layers: [{ bundle: proteinBundle, value: .04 }] })
-  update.to(surface).apply(StateTransforms.Representation.OverpaintStructureRepresentation3DFromBundle, { layers: shells.map(l => ({ bundle: l.bundle, color: pocketColor(l.color, l.tint), clear: false })) })
+  const overpaint = update.to(surface).apply(StateTransforms.Representation.OverpaintStructureRepresentation3DFromBundle, { layers: showcaseLayers(data, pockets) })
   await update.commit()
   if (ligand) await plugin.builders.structure.representation.addRepresentation(ligand, { type: 'ball-and-stick', typeParams: { sizeFactor: .42, sizeAspectRatio: .74, material: { metalness: 0, roughness: .18, bumpiness: 0 } }, color: 'element-symbol', colorParams: { carbonColor: { name: 'uniform', params: { value: Color(0x5fdcff), saturation: 0, lightness: 0 } } } })
+  return { overpaintRef: overpaint.ref }
+}
+
+async function updateShowcaseOverpaint(plugin: PluginUIContext, overpaintRef: string, data: Structure, pockets: PocketSpec[]) {
+  const update = plugin.build()
+  update.to(overpaintRef).update({ layers: showcaseLayers(data, pockets) })
+  await update.commit({ doNotUpdateCurrent: true })
 }
 
 // Look at the ligand from the solvent side so the pocket opens toward the viewer, with the ligand left of center.
@@ -138,6 +149,9 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
   const labels = useRef<Record<string, HTMLSpanElement | null>>({})
   const instance = useRef<PluginUIContext | null>(null)
   const representations = useRef<Partial<Record<keyof ViewerState, string>>>({})
+  const pocketsRef = useRef(pockets)
+  const showcase = useRef<{ plugin: PluginUIContext; data: Structure; overpaintRef: string; atoms: Atom[]; anchors: SceneAnchor[]; placeLabels: () => void } | null>(null)
+  pocketsRef.current = pockets
   useImperativeHandle(ref, () => ({
     setVisible(key, visible) {
       const p = instance.current, id = representations.current[key]
@@ -187,16 +201,11 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
         const structure = await plugin.builders.structure.createStructure(model)
         const polymer = await plugin.builders.structure.tryCreateComponentStatic(structure, 'polymer')
         const ligand = await plugin.builders.structure.tryCreateComponentStatic(structure, 'ligand')
-        if (pockets && polymer) {
-          const atoms = readAtoms(text), view = showcaseCamera(atoms)
-          await buildShowcase(plugin, structure, polymer, ligand, pockets, ligand ? occludingResidues(atoms, view.dir, 4.2) : [])
+        if (pocketsRef.current && polymer) {
+          const atoms = readAtoms(text), view = showcaseCamera(atoms), currentPockets = pocketsRef.current
+          const showcaseResult = await buildShowcase(plugin, structure, polymer, ligand, currentPockets, ligand ? occludingResidues(atoms, view.dir, 4.2) : [])
           if (cancelled) return
           instance.current = plugin
-          const anchors = pockets.map(p => {
-            const members = p.residues ? atoms.filter(a => !a.het && p.residues!.includes(a.res)) : atoms.filter(a => a.het)
-            const at = centroid(members)
-            return { key: p.key, at, radius: Math.max(0, ...members.map(a => Vec3.distance(a.p, at))) }
-          })
           const projected = Vec4()
           const placeLabels = () => {
             const canvas3d = plugin?.canvas3d
@@ -205,7 +214,7 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
             const gl = canvas3d.webgl.gl, canvas = gl.canvas as HTMLCanvasElement
             if (!gl.drawingBufferWidth) return
             const scale = canvas.clientWidth / gl.drawingBufferWidth
-            for (const { key, at, radius } of anchors) {
+            for (const { key, at, radius } of showcase.current?.anchors ?? []) {
               const label = labels.current[key]
               if (!label) continue
               // lift the label above the pocket by its on-screen radius
@@ -216,6 +225,7 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
               label.style.transform = `translate(${x}px, ${Math.max(label.offsetHeight + 8, y - lift)}px) translate(-50%, -100%)`
             }
           }
+          showcase.current = { plugin, data: structure.data!, overpaintRef: showcaseResult.overpaintRef, atoms, anchors: sceneAnchors(atoms, currentPockets), placeLabels }
           plugin.canvas3d?.didDraw.subscribe(placeLabels)
           plugin.handleResize()
           plugin.managers.camera.reset()
@@ -251,10 +261,18 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
       resize.disconnect()
       instance.current = null
       representations.current = {}
+      showcase.current = null
       // In-flight Mol* tasks finish before disposing their context, including StrictMode remounts.
       if (settled) dispose()
     }
-  }, [source, onLoaded, onError, surfaceInitiallyVisible, pockets])
+  }, [source, onLoaded, onError, surfaceInitiallyVisible])
+  useEffect(() => {
+    const state = showcase.current
+    if (!state || !pockets) return
+    state.anchors = sceneAnchors(state.atoms, pockets)
+    state.placeLabels()
+    void updateShowcaseOverpaint(state.plugin, state.overpaintRef, state.data, pockets)
+  }, [pockets])
   if (!pockets) return <div ref={host} className="absolute inset-0 overflow-hidden" />
   return <div className="absolute inset-0 overflow-hidden">
     <div ref={host} className="absolute inset-0" style={{ position: 'absolute', inset: 0, zIndex: 0, isolation: 'isolate' }} />

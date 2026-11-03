@@ -75,6 +75,8 @@ button { font: inherit; cursor: pointer; border: 0; } button:focus-visible { out
 .scene-label-cyan { background: linear-gradient(180deg, rgb(41 196 245 / 94%), rgb(14 160 222 / 94%)); }
 .scene-label-gray { background: linear-gradient(180deg, rgb(116 120 126 / 90%), rgb(92 96 102 / 90%)); }
 .scene-label-violet { background: linear-gradient(180deg, rgb(150 64 255 / 94%), rgb(118 32 232 / 94%)); }
+.scene-label-prediction-red { background: #f00; }
+.scene-label-prediction-blue { background: #00f; }
 .scene-label.is-active { box-shadow: 0 0 0 3px rgb(255 255 255 / 45%), 0 8px 26px rgb(20 40 70 / 30%); }
 .scene-caption { z-index: 2; color: #4f5966; background: rgb(255 255 255 / 82%); font-size: 12px; }
 .scene-caption { font-style: italic; }
