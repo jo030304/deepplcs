@@ -24,6 +24,7 @@ button { font: inherit; cursor: pointer; border: 0; } button:focus-visible { out
 .selected-chips { min-height: 54px; padding: 10px 28px 11px; gap: 12px; }
 .compound-chip { height: 39px; padding-right: 11px; border-radius: 9px; font-size: 15px; }
 .chip-add { padding: 8px; font-size: 13px; }
+.chip-add:disabled { color: #b5c1d2; cursor: default; opacity: .7; }
 .explorer-grid { grid-template-columns: minmax(0, 2.15fr) minmax(360px, .85fr); gap: 22px; padding: 18px 28px 25px; }
 .scene-toolbar { height: 35px; margin-bottom: 9px; }
 .scene-status { font-size: 12px; }
@@ -141,6 +142,8 @@ button { font: inherit; cursor: pointer; border: 0; } button:focus-visible { out
 .console .field select { height: 36px; padding: 0 10px; color: var(--c-ink); background: #fff; border: 1px solid var(--c-line); border-radius: 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
 .console .toggle-field input, .console .row-label input { width: 15px; height: 15px; margin: 0; accent-color: var(--c-accent); cursor: pointer; }
 .console .toggle-field { padding: 0 4px; cursor: pointer; }
+.console .matrix-select-all { height: 36px; margin-left: auto; padding: 0 13px; color: var(--c-accent); background: #eef4ff; border: 1px solid #cbdcf6; border-radius: 9px; font-size: 12px; font-weight: 750; white-space: nowrap; }
+.console .matrix-select-all:hover { background: #e2edff; border-color: #9ebced; }
 .console .scale { display: flex; align-items: center; gap: 8px; color: var(--c-ink-3); font-size: 11px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
 .console .scale i { width: 140px; height: 8px; border-radius: 999px; background: linear-gradient(90deg, hsl(222 45% 97%), hsl(225 65% 70%), hsl(228 85% 42%)); }
 .console .matrix-scroll { overflow: auto; max-height: calc(100vh - 380px); min-height: 300px; padding: 6px 12px 0; }
@@ -399,4 +402,117 @@ button { font: inherit; cursor: pointer; border: 0; } button:focus-visible { out
 .explorer-modal .detail-drawer-content {
   padding-left: 0;
   padding-right: 0;
+}
+
+/* Keep AI candidates and docking poses as two independent, equally sized controls. */
+.result-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+.result-choice { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.result-choice > span { color: #8498b7; font-size: 8px; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
+.result-choice select { width: 100%; height: 34px; min-width: 0; padding: 0 6px; color: #24437d; border: 1px solid #d3e2f3; border-radius: 7px; background: #f5f8fd; font-size: 9px; font-weight: 800; }
+.result-choice select:focus { outline: 2px solid #8fb5f1; outline-offset: 1px; }
+.result-modern-card.orange .result-choice select { border-color: #f3c9ab; background: #fff8f3; }
+.result-ai-confidence { display: block; margin-top: 7px; color: #5d7ab0; font-size: 9px; font-weight: 750; }
+.explorer-matrix-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.explorer-matrix-title p { margin: 4px 0 0; color: #8295b5; font-size: 9px; }
+.explorer-result-mode { display: inline-flex; flex: 0 0 auto; padding: 2px; border: 1px solid #d8e5f5; border-radius: 7px; background: #f5f8fd; }
+.explorer-result-mode button { padding: 5px 7px; color: #7890b3; border-radius: 5px; background: transparent; font-size: 9px; font-weight: 800; white-space: nowrap; }
+.explorer-result-mode button.active { color: #fff; background: #2460dc; box-shadow: 0 2px 5px #2460dc35; }
+.explorer-matrix-cell.is-prediction { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; line-height: 1; }
+.explorer-matrix-cell.is-prediction strong { font: inherit; }
+.explorer-matrix-cell.is-prediction small { color: currentColor; font-size: 8px; font-weight: 700; opacity: .72; }
+.explorer-matrix-cell.is-selected small { color: #fff; opacity: .85; }
+.compound-chip { padding-left: 12px; }
+.result-modern-head { grid-template-columns: minmax(0, 1fr) auto; }
+.explorer-matrix-label { justify-content: center; padding-left: 8px; padding-right: 8px; text-align: center; }
+.explorer-matrix-head > span:first-child { justify-content: center; padding-left: 0; text-align: center; }
+
+/* Reserve the detail area so opening it never changes the modal size. */
+@media (min-width: 1101px) {
+  .explorer-modal.explorer-modal {
+    position: relative;
+    height: calc(100vh - 48px);
+    max-height: calc(100vh - 48px);
+    overflow: hidden;
+  }
+
+  .explorer-modal .explorer-bottom-layout {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 220px;
+    overflow: hidden;
+  }
+
+  .explorer-modal .results-panel,
+  .explorer-modal .pockets-panel {
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+  }
+
+  .detail-drawer-slot {
+    position: absolute;
+    right: 0;
+    bottom: 37px;
+    left: 0;
+    z-index: 8;
+    height: 164px;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .detail-drawer-slot .detail-drawer {
+    height: 164px;
+    min-height: 164px;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(14px);
+    transition: opacity .22s ease, transform .22s ease;
+  }
+
+  .detail-drawer-slot.is-open .detail-drawer {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+}
+
+/* Keep the matrix panel aligned with the complete visualizer column. Only the
+   matrix rows scroll, so its title and panel border remain fixed in place. */
+@media (min-width: 1101px) {
+  .explorer-grid-layout {
+    grid-template-rows: auto;
+  }
+
+  .explorer-grid-layout .explorer-matrix {
+    height: calc(clamp(365px, 34vw, 485px) + 44px);
+    min-height: 0;
+  }
+
+  .explorer-grid-layout .explorer-matrix {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .explorer-grid-layout .explorer-matrix-table {
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .explorer-grid-layout .explorer-matrix-table::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .explorer-grid-layout .explorer-matrix-table::-webkit-scrollbar-track {
+    border-radius: 999px;
+    background: #f0f4fa;
+  }
+
+  .explorer-grid-layout .explorer-matrix-table::-webkit-scrollbar-thumb {
+    border: 2px solid #f0f4fa;
+    border-radius: 999px;
+    background: #a9bbd8;
+  }
 }
