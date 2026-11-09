@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DockingVisualizer } from './visualizers/docking/DockingVisualizer'
-import { PredictionVisualizer } from './visualizers/prediction/PredictionVisualizer'
 
 type IconName = 'grid' | 'flask' | 'chart' | 'settings' | 'search' | 'bell' | 'chevron' | 'close' | 'check' | 'sliders' | 'layers' | 'download' | 'external' | 'plus' | 'info'
 
@@ -36,11 +35,6 @@ const compounds = [
   { id: '2241', values: [-6.1, -6.4, -5.4, -6.8, -5.2, -5.8, -5.1, -5.6, -6.0, -4.9] }, { id: '2242', values: [-7.2, -7.0, -6.5, -7.1, -6.3, -6.7, -6.2, -6.5, -6.8, -5.8] }, { id: '2243', values: [-6.8, -7.7, -6.2, -6.6, -6.0, -6.2, -5.9, -6.3, -6.7, -5.6] }, { id: '2244', values: [-8.42, -7.0, -6.1, -7.4, -6.2, -6.8, -6.0, -6.5, -7.1, -6.0] }, { id: '2245', values: [-7.0, -6.8, -7.4, -7.0, -6.6, -7.0, -6.2, -6.5, -6.3, -6.1] }, { id: '2246', values: [-5.8, -6.0, -5.9, -6.1, -7.2, -6.0, -5.8, -6.6, -5.9, -5.6] }, { id: '2247', values: [-6.4, -6.1, -6.3, -6.0, -6.2, -7.3, -6.5, -6.0, -6.1, -5.5] }, { id: '2248', values: [-6.1, -6.5, -6.9, -6.5, -5.8, -6.2, -7.0, -6.1, -6.7, -5.9] }, { id: '2249', values: [-5.9, -6.2, -6.1, -6.4, -6.0, -6.3, -6.2, -7.1, -6.2, -5.7] }, { id: '2250', values: [-6.3, -6.0, -6.4, -6.2, -6.1, -6.4, -6.3, -6.0, -7.0, -6.2] }, { id: '2251', values: [-5.7, -5.8, -6.0, -5.9, -6.3, -5.6, -6.1, -5.9, -6.4, -7.2] },
 ]
 const pocketData = [{ name: 'Pocket A', tone: 'cyan', compounds: '2 compounds', value: '-8.42', desc: 'Primary binding site' }, { name: 'Pocket B', tone: 'blue', compounds: '1 compound', value: '-7.68', desc: 'Secondary site' }, { name: 'Pocket C', tone: 'violet', compounds: '1 compound', value: '-6.91', desc: 'Allosteric site' }]
-const pocketScores: Record<string, Record<string, number>> = {
-  '2244': { A: -8.42, B: -7.68, C: -6.91 },
-  '3672': { A: -8.01, B: -7.22, C: -6.44 },
-  '2245': { A: -7.62, B: -6.95, C: -6.18 },
-}
 const pocketMeta: Record<string, { volume: number; residues: number[] }> = {
   A: { volume: 412.8, residues: [43, 64, 68, 29, 72] },
   B: { volume: 286.4, residues: [39, 40, 41, 88] },
@@ -51,33 +45,26 @@ const ligandMeta: Record<string, { name: string; volume: number; surfaceArea: nu
   '3672': { name: 'CID 3672', volume: 301.7, surfaceArea: 438.6, polarSurfaceArea: 71.5 },
   '2245': { name: 'CID 2245', volume: 276.3, surfaceArea: 401.8, polarSurfaceArea: 65.9 },
 }
-const dpspOverlap: Record<string, Record<string, number[]>> = {
+const matchedResidues: Record<string, Record<string, number[]>> = {
   '2244': { A: [43, 64, 68, 29], B: [39], C: [153, 156] },
   '3672': { A: [43, 68, 72], B: [40, 41, 88], C: [160] },
   '2245': { A: [64, 68], B: [39, 88], C: [153] },
 }
-// The explorer matrix is data-driven. Keep every compound in the source data
-// visible here so multi-to-many comparisons do not silently stop at a preview size.
 const predictionCandidates = compounds.map(compound => compound.id)
 const predictionValueOrder = [6, 22, 4, 19, 0, 1, 2, 18, 30, 9, 12, 29, 20, 5, 11, 31, 16, 28, 14, 26, 13, 3, 24, 15, 10, 25, 21, 27, 23, 17, 8, 32, 7]
-const poseOffsets = [0, .34, .58, .79, 1.02]
-const dockingStrongest = -10
-const dockingWeakest = -4
-function dockingPoseScore(id: string, pocket: string, pose: number) { return (pocketScores[id]?.[pocket] ?? -7) + (poseOffsets[pose - 1] ?? 0) }
-function dockingGaugeWidth(score: number) { return Math.min(100, Math.max(0, ((dockingWeakest - score) / (dockingWeakest - dockingStrongest)) * 100)) }
 function dpspStyle(value: number) {
   if (value === 0) return { backgroundColor: '#fff', color: '#65708a' }
   const strength = Math.min(1, Math.abs(value))
   return { backgroundColor: value >= 0 ? `hsl(4 78% ${96 - strength * 47}%)` : `hsl(214 78% ${96 - strength * 34}%)`, color: strength > .55 ? '#fff' : value >= 0 ? '#a23a32' : '#2256a7' }
 }
-type PredictionCandidate = { rank: number; pocket: string; confidence: number }
-const aiCandidates: Record<string, PredictionCandidate[]> = {
+type PocketCandidate = { rank: number; pocket: string; confidence: number }
+const pocketCandidates: Record<string, PocketCandidate[]> = {
   '2244': [{ rank: 1, pocket: 'A', confidence: .92 }, { rank: 2, pocket: 'C', confidence: .71 }, { rank: 3, pocket: 'B', confidence: .54 }, { rank: 4, pocket: 'A', confidence: .46 }, { rank: 5, pocket: 'C', confidence: .31 }],
   '3672': [{ rank: 1, pocket: 'A', confidence: .87 }, { rank: 2, pocket: 'B', confidence: .68 }, { rank: 3, pocket: 'C', confidence: .57 }, { rank: 4, pocket: 'A', confidence: .44 }, { rank: 5, pocket: 'B', confidence: .29 }],
   '2245': [{ rank: 1, pocket: 'A', confidence: .79 }, { rank: 2, pocket: 'B', confidence: .63 }, { rank: 3, pocket: 'C', confidence: .49 }, { rank: 4, pocket: 'A', confidence: .38 }, { rank: 5, pocket: 'C', confidence: .24 }],
 }
-const predictionPocketOrder = ['A', 'B', 'C']
-function generatedAiCandidates(id: string): PredictionCandidate[] {
+const pocketOrder = ['A', 'B', 'C']
+function generatedPocketCandidates(id: string): PocketCandidate[] {
   const seed = [...id].reduce((hash, char) => (hash * 33 + char.charCodeAt(0)) >>> 0, 11)
   const top = .66 + (seed % 23) / 100
   return [
@@ -87,9 +74,9 @@ function generatedAiCandidates(id: string): PredictionCandidate[] {
   ]
 }
 function candidatesFor(id: string) {
-  const list = aiCandidates[id] ?? generatedAiCandidates(id)
+  const list = pocketCandidates[id] ?? generatedPocketCandidates(id)
   return [...list]
-    .sort((a, b) => predictionPocketOrder.indexOf(a.pocket) - predictionPocketOrder.indexOf(b.pocket) || a.rank - b.rank)
+    .sort((a, b) => pocketOrder.indexOf(a.pocket) - pocketOrder.indexOf(b.pocket) || a.rank - b.rank)
     .map((candidate, index) => ({ ...candidate, rank: index + 1 }))
 }
 function bestAiConfidenceForPocket(pocket: string) {
@@ -109,13 +96,11 @@ function Molecule({ color = '#20a9ed', small = false }: { color?: string; small?
   return <svg className={small ? 'molecule molecule-small' : 'molecule'} viewBox="0 0 170 88" aria-label="compound structure"><g stroke={color} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" fill="none"><path d="M26 48 45 22l34 3 17 29-19 25-35-4Z"/><path d="m79 25 30-14 25 19-13 30-25-6"/><path d="m45 22 4-15m30 18 13 18m-43 7 31 9m23-41 19 12m-8 24 18 14"/></g><g fill={color} stroke="#fff" strokeWidth="2"><circle cx="26" cy="48" r="6"/><circle cx="45" cy="22" r="6"/><circle cx="79" cy="25" r="6"/><circle cx="96" cy="54" r="6"/><circle cx="77" cy="79" r="6"/><circle cx="42" cy="75" r="6"/><circle cx="109" cy="11" r="6"/><circle cx="134" cy="30" r="6"/><circle cx="121" cy="60" r="6"/></g><g fill="#ff5364"><circle cx="49" cy="7" r="4"/><circle cx="143" cy="44" r="4"/></g></svg>
 }
 
-const ProteinScene = memo(function ProteinScene({ pocket, mode, variantKey }: { pocket: string; mode: 'prediction' | 'docking'; variantKey: string }) {
+const ProteinScene = memo(function ProteinScene({ pocket }: { pocket: string }) {
   const [error, setError] = useState('')
   const onLoaded = useCallback(() => setError(''), [])
   const onError = useCallback((message: string) => setError(message), [])
-  const viewer = mode === 'prediction'
-    ? <PredictionVisualizer source={demoSource} variantKey={variantKey} onLoaded={onLoaded} onError={onError} />
-    : <DockingVisualizer source={demoSource} activePocket={pocket} onLoaded={onLoaded} onError={onError} />
+  const viewer = <DockingVisualizer source={demoSource} activePocket={pocket} onLoaded={onLoaded} onError={onError} />
   return <div className="molstar-stage">{viewer}{error && <div className="molstar-error">Mol*를 초기화하지 못했습니다: {error}</div>}</div>
 })
 
@@ -146,14 +131,10 @@ function App() {
   const [detailTarget, setDetailTarget] = useState<{ kind: 'compound' | 'pocket'; id: string; pocket: string } | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
   const [focusedCompound, setFocusedCompound] = useState('2244')
-  const [predictionRevision, setPredictionRevision] = useState(0)
-  const [matrixMode, setMatrixMode] = useState<'prediction' | 'docking'>('prediction')
   const [aiSelections, setAiSelections] = useState<Record<string, number>>({ '2244': 1, '3672': 1, '2245': 1 })
-  const [poseSelections, setPoseSelections] = useState<Record<string, number>>({ '2244': 1, '3672': 1, '2245': 1 })
   const [query, setQuery] = useState(''); const [sortBy, setSortBy] = useState<SortKey>('cid'); const [matrixSort, setMatrixSort] = useState<MatrixSort | null>(null); const [threshold, setThreshold] = useState(-7); const [dimWeak, setDimWeak] = useState(false); const [hover, setHover] = useState<{ row: string; col: number } | null>(null)
   const allMatrixKeys = compounds.flatMap(compound => compound.values.map((_, index) => `${compound.id}:${index}`))
   const allMatrixSelected = allMatrixKeys.length > 0 && allMatrixKeys.every(key => matrixSelection.includes(key))
-  const detailScore = detailTarget ? detailTarget.kind === 'compound' ? dockingCellScore(detailTarget.id, detailTarget.pocket) : Number(pocketData.find(item => item.name.endsWith(detailTarget.pocket))?.value ?? -7) : null
   const detailConfidence = detailTarget ? detailTarget.kind === 'compound' ? selectedAiCandidate(detailTarget.id).confidence : bestAiConfidenceForPocket(detailTarget.pocket) : 0
   const detailMeta = detailTarget?.kind === 'compound' ? ligandMeta[detailTarget.id] : undefined
   const detailPocketMeta = detailTarget ? pocketMeta[detailTarget.pocket] : undefined
@@ -212,10 +193,8 @@ function App() {
   function toggleCompound(id: string) { setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]) }
   function openDetail(target: { kind: 'compound' | 'pocket'; id: string; pocket: string }) { setDetailTarget(target); setDetailOpen(true) }
   function focusCell(id: string, pocket: string) {
-    const changed = focusedCompound !== id || activePocket !== pocket
     setFocusedCompound(id)
     setActivePocket(pocket)
-    if (changed) setPredictionRevision(value => value + 1)
   }
   function selectedAiCandidate(id: string) {
     const list = candidatesFor(id)
@@ -225,27 +204,18 @@ function App() {
     const row = predictionCandidates.indexOf(id)
     const column = ['A', 'B', 'C'].indexOf(pocket)
     if (row < 0 || column < 0) return 0
-
     const candidate = selectedAiCandidate(id)
     if (candidate.pocket === pocket) return candidate.confidence
-
-    // Keep the preview deterministic while distributing all cells evenly
-    // across -1…1 instead of repeating one fallback confidence value.
     const cellCount = predictionCandidates.length * 3
     const cellIndex = row * 3 + column
     const shuffledIndex = predictionValueOrder[cellIndex] ?? 0
     return Number((-1 + (shuffledIndex / (cellCount - 1)) * 2).toFixed(2))
   }
-  function dockingCellScore(id: string, pocket: string) {
-    const candidate = selectedAiCandidate(id)
-    const pose = candidate.pocket === pocket ? poseSelections[id] ?? 1 : 1
-    return dockingPoseScore(id, pocket, pose)
-  }
   function closeDetail() { setDetailOpen(false) }
   return <div className="console">
-    <header className="console-bar"><div className="console-brand"><span className="brand-glyph">DP</span><strong>DeepPLCS</strong><span className="brand-sub">Docking Console</span></div><div className="console-context"><span className="context-label">Campaign</span><strong>EGFR Series 04</strong><span className="run-status"><i/>Running</span></div></header>
+    <header className="console-bar"><div className="console-brand"><span className="brand-glyph">DP</span><strong>DeepPLCS</strong><span className="brand-sub">Screening Console</span></div><div className="console-context"><span className="context-label">Campaign</span><strong>EGFR Series 04</strong><span className="run-status"><i/>Running</span></div></header>
     <main className="console-main">
-      <div className="page-bar"><div><span className="page-eyebrow">Screening overview<i/>EGFR Series 04</span><h1>Binding Affinity Map</h1><p>{compounds.length} compounds × {kinases.length} kinase targets · predicted docking score (kcal/mol) · lower is stronger</p></div></div>
+      <div className="page-bar"><div><span className="page-eyebrow">Screening overview<i/>EGFR Series 04</span><h1>Binding Affinity Map</h1><p>{compounds.length} compounds × {kinases.length} kinase targets · predicted binding score (kcal/mol) · lower is stronger</p></div></div>
       <section className="stat-grid"><div className="stat-card"><span className="stat-icon blue"><Icon name="flask" size={18}/></span><div><span>Compounds</span><strong>{compounds.length}</strong><small>screened in this campaign</small></div></div><div className="stat-card"><span className="stat-icon violet"><Icon name="layers" size={18}/></span><div><span>Targets</span><strong>{kinases.length}</strong><small>kinase panel</small></div></div><div className="stat-card"><span className="stat-icon teal"><Icon name="check" size={18}/></span><div><span>Hits</span><strong>{hits}<em>/ {compounds.length * kinases.length}</em></strong><small>pairs at ≤ {threshold.toFixed(1)} kcal/mol</small></div></div><div className="stat-card is-hero"><span className="stat-icon"><Icon name="chart" size={18}/></span><div><span>Best pair</span><strong>{bestPair.value.toFixed(2)}<em>kcal/mol</em></strong><small>CID {bestPair.id} · {bestPair.target}</small></div></div></section>
       <section className="matrix-panel">
         <div className="matrix-head"><div><h2>Compound × Target matrix</h2><p>{matrixSortLabel ? <>Sorted by {matrixSortLabel} · Strongest first · click again to turn off</> : 'Click a target or CID to select it and sort the matrix'}</p></div><div className="scale" aria-label="Color scale"><span>Weaker</span><i/><span>Stronger</span></div></div>
@@ -255,9 +225,9 @@ function App() {
           <tfoot><tr><th>Target best</th>{visibleKinases.map(({ index }) => <td key={index} className={matrixSelectedColumns.includes(index) ? 'is-target' : ''}>{columnBest[index].toFixed(2)}</td>)}<td/></tr></tfoot></table></div>
       </section>
       <div className="explorer-inline">
-      <section className="explorer-modal explorer-inline-panel" role="region" aria-label="Docking structure explorer">
+      <section className="explorer-modal explorer-inline-panel" role="region" aria-label="Structure explorer">
         <div className="explorer-top">
-          <div><span className="eyebrow blue-text">STRUCTURE EXPLORER</span><h2>Docking Structure Explorer</h2></div>
+          <div><span className="eyebrow blue-text">STRUCTURE EXPLORER</span><h2>Structure Explorer</h2></div>
           <div className="explorer-actions">
             {hasExplorerSelection ? <div className="segmented explorer-protein-tabs" aria-label="Select protein">{explorerKinases.map(name => <button key={name} className={activeKinase === name ? 'active' : ''} onClick={() => setActiveKinase(name)}>{name}</button>)}</div> : <span className="explorer-selection-hint">Select a heatmap cell</span>}
             <button className="compare-button" onClick={() => setSelected(compounds.map(c => c.id))}><Icon name="grid" size={17}/>Compare all structures</button>
@@ -266,11 +236,11 @@ function App() {
         <div className="explorer-grid explorer-grid-layout">
           <div className="scene-column">
             <div className="scene-toolbar"><span className="scene-status">{hasExplorerSelection ? <><i/>2 structures overlaid</> : 'Awaiting selection'}</span><div><button disabled={!hasExplorerSelection}><Icon name="layers" size={16}/>Surface</button><button disabled={!hasExplorerSelection}><Icon name="sliders" size={16}/>View</button></div></div>
-            <div className="scene-frame">{hasExplorerSelection ? <><ProteinScene pocket={activePocket} mode={matrixMode} variantKey={`${focusedCompound}:${activePocket}:${predictionRevision}`}/><div className="scene-caption">Independent docking results overlaid for comparison</div></> : <div className="explorer-empty-state"><Icon name="info" size={18}/><span>Select a compound or target from the heatmap to load the structure view.</span></div>}</div>
+            <div className="scene-frame">{hasExplorerSelection ? <><ProteinScene pocket={activePocket}/><div className="scene-caption">Independent structures overlaid for comparison</div></> : <div className="explorer-empty-state"><Icon name="info" size={18}/><span>Select a compound or target from the heatmap to load the structure view.</span></div>}</div>
           </div>
 
           <aside className="explorer-matrix">
-            <div className="explorer-matrix-title"><div><h3>Ligand × Pocket <span>{matrixMode === 'prediction' ? '(DPSP score)' : '(kcal/mol)'}</span></h3><p>{matrixMode === 'prediction' ? 'Precomputed ligand–pocket candidate score' : 'Docking pose affinity'}</p></div><div className="explorer-result-mode"><button type="button" className={matrixMode === 'prediction' ? 'active' : ''} onClick={() => setMatrixMode('prediction')}>Prediction</button><button type="button" className={matrixMode === 'docking' ? 'active' : ''} onClick={() => setMatrixMode('docking')}>Docking</button></div></div>
+            <div className="explorer-matrix-title"><div><h3>Ligand × Pocket <span>(DPSP score)</span></h3><p>Precomputed ligand–pocket candidate score</p></div></div>
             {hasExplorerSelection ? <div className="explorer-matrix-table">
               <div className="explorer-matrix-head" style={{ gridTemplateColumns: `minmax(92px, 1.15fr) repeat(${pocketData.length}, minmax(62px, 1fr))` }}><span>COMPOUND</span>{pocketData.map(item => <span key={item.name} className={item.tone}>{item.name}</span>)}</div>
               {explorerCompoundIds.map(id => <div className="explorer-matrix-row" key={id} style={{ gridTemplateColumns: `minmax(92px, 1.15fr) repeat(${pocketData.length}, minmax(62px, 1fr))` }}>
@@ -278,9 +248,8 @@ function App() {
                 {pocketData.map(item => {
                   const pocketId = item.name.slice(-1)
                   const dpsp = predictionCellScore(id, pocketId)
-                  const docking = dockingCellScore(id, pocketId)
                   const isFocused = activePocket === pocketId && focusedCompound === id
-                  return <button type="button" key={item.name} className={cx('explorer-matrix-cell', item.tone, matrixMode === 'prediction' && 'is-prediction', isFocused && 'is-selected')} style={matrixMode === 'prediction' ? dpspStyle(dpsp) : heatStyle(docking)} onClick={() => { focusCell(id, pocketId); if (!selected.includes(id)) toggleCompound(id); openDetail({ kind: 'compound', id, pocket: pocketId }) }}>{matrixMode === 'prediction' ? <><strong>{dpsp.toFixed(2)}</strong><small>DPSP</small></> : docking.toFixed(2)}</button>
+                  return <button type="button" key={item.name} className={cx('explorer-matrix-cell', item.tone, 'is-prediction', isFocused && 'is-selected')} style={dpspStyle(dpsp)} onClick={() => { focusCell(id, pocketId); if (!selected.includes(id)) toggleCompound(id); openDetail({ kind: 'compound', id, pocket: pocketId }) }}><strong>{dpsp.toFixed(2)}</strong><small>DPSP</small></button>
                 })}
               </div>)}
             </div> : <div className="explorer-empty-state"><Icon name="info" size={18}/><span>Ligand and pocket scores will appear after a heatmap selection.</span></div>}
@@ -289,16 +258,12 @@ function App() {
 
         <div className={cx('explorer-bottom-layout', detailOpen && 'has-detail')}>
           <section className="results-panel">
-            <div className="results-modern-heading"><div><span className="eyebrow blue-text">PREDICTION + DOCKING</span><h3>Compound–Pocket results</h3></div><span>{selected.length} selected</span></div>
+            <div className="results-modern-heading"><div><span className="eyebrow blue-text">PREDICTION RESULTS</span><h3>Compound–Pocket results</h3></div><span>{selected.length} selected</span></div>
             {selected.length ? <div className="result-modern-grid">
               {selected.map(id => {
                 const aiList = candidatesFor(id)
                 const aiCandidate = selectedAiCandidate(id)
-                const selectedPose = poseSelections[id] ?? 1
-                const score = dockingPoseScore(id, aiCandidate.pocket, selectedPose)
-                const predictionMode = matrixMode === 'prediction'
-                const metricValue = predictionMode ? aiCandidate.confidence : score
-                const metricWidth = predictionMode ? aiCandidate.confidence * 100 : dockingGaugeWidth(score)
+                const metricWidth = aiCandidate.confidence * 100
                 return <article className="result-modern-card" key={id}>
                   <div className="result-modern-head">
                     <div className="result-modern-identity"><strong>CID {id}</strong><span className="result-pocket-pill"><i/>Pocket {aiCandidate.pocket}</span></div>
@@ -306,18 +271,14 @@ function App() {
                   </div>
                   <div className="result-modern-main">
                     <div className="result-molecule-tile"><Molecule color="#0ea9e7" small/></div>
-                    <div className="result-affinity"><span>{predictionMode ? 'AI CONFIDENCE' : 'DOCKING AFFINITY'}</span><strong>{metricValue.toFixed(2)} {predictionMode ? null : <small>kcal/mol</small>}</strong><i><b style={{ width: metricWidth + '%' }}/></i><small className="result-ai-confidence">{predictionMode ? <>Docking affinity&nbsp; {score.toFixed(2)} kcal/mol</> : <>AI confidence&nbsp; {aiCandidate.confidence.toFixed(2)}</>}</small></div>
+                    <div className="result-affinity"><span>AI CONFIDENCE</span><strong>{aiCandidate.confidence.toFixed(2)}</strong><i><b style={{ width: metricWidth + '%' }}/></i></div>
                   </div>
                   <div className="result-choice-grid is-single">
-                    {predictionMode ? (
-                      <ResultSelect label="AI result" value={aiSelections[id] ?? 1} options={aiList.map(candidate => ({ value: candidate.rank, badge: `#${candidate.rank}`, title: `Pocket ${candidate.pocket}`, meta: candidate.confidence.toFixed(2) }))} onChange={rank => { const candidate = aiList.find(item => item.rank === rank) ?? aiList[0]; setAiSelections(current => ({ ...current, [id]: rank })); focusCell(id, candidate.pocket) }}/>
-                    ) : (
-                      <ResultSelect label="Docking pose" value={selectedPose} options={[1, 2, 3, 4, 5].map(pose => ({ value: pose, badge: `P${pose}`, title: `Pose ${pose}`, meta: dockingPoseScore(id, aiCandidate.pocket, pose).toFixed(2) }))} onChange={pose => setPoseSelections(current => ({ ...current, [id]: pose }))}/>
-                    )}
+                    <ResultSelect label="AI result" value={aiSelections[id] ?? 1} options={aiList.map(candidate => ({ value: candidate.rank, badge: `#${candidate.rank}`, title: `Pocket ${candidate.pocket}`, meta: candidate.confidence.toFixed(2) }))} onChange={rank => { const candidate = aiList.find(item => item.rank === rank) ?? aiList[0]; setAiSelections(current => ({ ...current, [id]: rank })); focusCell(id, candidate.pocket) }}/>
                   </div>
                 </article>
               })}
-            </div> : <div className="result-empty-state"><Icon name="info" size={18}/><span>Select a heatmap cell to view prediction and docking results.</span></div>}
+            </div> : <div className="result-empty-state"><Icon name="info" size={18}/><span>Select a heatmap cell to view prediction results.</span></div>}
           </section>
 
           <section className="pockets-panel">
@@ -325,10 +286,10 @@ function App() {
             {hasExplorerSelection ? <div className="pocket-modern-grid">
               {pocketData.map(item => {
                 const pocketId = item.name.slice(-1)
-                const pocketMetric = matrixMode === 'prediction' ? bestAiConfidenceForPocket(pocketId) : Number(item.value)
+                const pocketMetric = bestAiConfidenceForPocket(pocketId)
                 return <article key={item.name} className={cx('pocket-modern-card', item.tone, activePocket === pocketId && 'is-selected')} onClick={() => setActivePocket(pocketId)} tabIndex={0} role="button">
                   <span className="pocket-modern-top"><CheckBox checked={showPockets && activePocket === pocketId} color={item.tone === 'violet' ? 'violet' : item.tone === 'blue' ? 'blue' : 'cyan'}/><span className={cx('pocket-modern-thumb', item.tone)}><i/><i/><i/></span></span>
-                  <strong>{item.name}</strong><small>{item.compounds}</small><b>Best&nbsp; {pocketMetric.toFixed(2)} <em>{matrixMode === 'prediction' ? 'AI confidence' : 'kcal/mol'}</em></b><button type="button" className="pocket-details-button" onClick={event => { event.stopPropagation(); openDetail({ kind: 'pocket', id: pocketId, pocket: pocketId }) }}><Icon name="info" size={14}/>Details</button>
+                  <strong>{item.name}</strong><small>{item.compounds}</small><b>Best&nbsp; {pocketMetric.toFixed(2)} <em>AI confidence</em></b><button type="button" className="pocket-details-button" onClick={event => { event.stopPropagation(); openDetail({ kind: 'pocket', id: pocketId, pocket: pocketId }) }}><Icon name="info" size={14}/>Details</button>
                 </article>
               })}
             </div> : <div className="explorer-empty-state"><Icon name="info" size={18}/><span>Binding pockets will appear after a heatmap selection.</span></div>}
@@ -339,7 +300,7 @@ function App() {
         {detailTarget && <section className="detail-drawer" aria-live="polite">
           <span className="detail-drawer-handle" />
           <div className="detail-drawer-heading">
-            <div><span className="eyebrow blue-text">{detailTarget.kind === 'compound' ? (matrixMode === 'prediction' ? 'PREDICTION DETAIL' : 'DOCKING DETAIL') : 'POCKET DETAIL'}</span><h3>{detailTarget.kind === 'compound' ? `CID ${detailTarget.id} · Pocket ${detailTarget.pocket}` : `Pocket ${detailTarget.pocket}`}</h3></div>
+            <div><span className="eyebrow blue-text">{detailTarget.kind === 'compound' ? 'PREDICTION DETAIL' : 'POCKET DETAIL'}</span><h3>{detailTarget.kind === 'compound' ? `CID ${detailTarget.id} · Pocket ${detailTarget.pocket}` : `Pocket ${detailTarget.pocket}`}</h3></div>
             <button type="button" className="detail-drawer-close" onClick={closeDetail}><Icon name="close" size={18}/></button>
           </div>
           <div className="detail-drawer-content">
@@ -348,16 +309,16 @@ function App() {
               : <span className={cx('detail-drawer-pocket-thumb', detailTarget.pocket === 'B' && 'blue', detailTarget.pocket === 'C' && 'violet')}><i/><i/><i/></span>}
             <div className="detail-drawer-metrics">
               {detailTarget.kind === 'compound'
-                ? <><span><small>Protein</small><b>{activeKinase}</b></span><span><small>{matrixMode === 'prediction' ? 'AI confidence' : 'Docking affinity'}</small><b>{(matrixMode === 'prediction' ? detailConfidence : (detailScore ?? -7)).toFixed(2)} {matrixMode === 'prediction' ? '' : 'kcal/mol'}</b></span><span><small>{matrixMode === 'prediction' ? 'Docking affinity' : 'AI confidence'}</small><b>{(matrixMode === 'prediction' ? (detailScore ?? -7) : detailConfidence).toFixed(2)} {matrixMode === 'prediction' ? 'kcal/mol' : ''}</b></span><span><small>Ligand volume</small><b>{detailMeta?.volume.toFixed(1) ?? '—'} Å³</b></span><span><small>Pocket volume</small><b>{detailPocketMeta?.volume.toFixed(1) ?? '—'} Å³</b></span><span><small>Matched residues</small><b>{dpspOverlap[detailTarget.id]?.[detailTarget.pocket]?.join(', ') ?? '—'}</b></span></>
-                : <><span><small>Contents</small><b>{pocketData.find(item => item.name.endsWith(detailTarget.pocket))?.compounds ?? '1 compound'}</b></span><span><small>Volume</small><b>{detailPocketMeta?.volume.toFixed(1) ?? '—'} Å³</b></span><span><small>Residues</small><b>{detailPocketMeta?.residues.length ?? 0}</b></span><span><small>{matrixMode === 'prediction' ? 'Best AI confidence' : 'Best docking'}</small><b>{(matrixMode === 'prediction' ? detailConfidence : (detailScore ?? -7)).toFixed(2)} {matrixMode === 'prediction' ? '' : 'kcal/mol'}</b></span><span><small>{matrixMode === 'prediction' ? 'Best docking' : 'Best AI confidence'}</small><b>{(matrixMode === 'prediction' ? (detailScore ?? -7) : detailConfidence).toFixed(2)} {matrixMode === 'prediction' ? 'kcal/mol' : ''}</b></span><span><small>Site type</small><b>{detailTarget.pocket === 'A' ? 'Primary binding site' : detailTarget.pocket === 'C' ? 'Allosteric site' : 'Secondary site'}</b></span></>}
+                ? <><span><small>Protein</small><b>{activeKinase}</b></span><span><small>AI confidence</small><b>{detailConfidence.toFixed(2)}</b></span><span><small>Ligand volume</small><b>{detailMeta?.volume.toFixed(1) ?? '—'} Å³</b></span><span><small>Pocket volume</small><b>{detailPocketMeta?.volume.toFixed(1) ?? '—'} Å³</b></span><span><small>Matched residues</small><b>{matchedResidues[detailTarget.id]?.[detailTarget.pocket]?.join(', ') ?? '—'}</b></span></>
+                : <><span><small>Contents</small><b>{pocketData.find(item => item.name.endsWith(detailTarget.pocket))?.compounds ?? '1 compound'}</b></span><span><small>Volume</small><b>{detailPocketMeta?.volume.toFixed(1) ?? '—'} Å³</b></span><span><small>Residues</small><b>{detailPocketMeta?.residues.length ?? 0}</b></span><span><small>Best AI confidence</small><b>{detailConfidence.toFixed(2)}</b></span><span><small>Site type</small><b>{detailTarget.pocket === 'A' ? 'Primary binding site' : detailTarget.pocket === 'C' ? 'Allosteric site' : 'Secondary site'}</b></span></>}
             </div>
-            <button type="button" className="detail-focus-button" onClick={() => detailTarget.kind === 'compound' ? focusCell(detailTarget.id, detailTarget.pocket) : setActivePocket(detailTarget.pocket)}><Icon name="layers" size={15}/>{detailTarget.kind === 'compound' ? 'Focus pose' : 'Focus pocket'}</button>
+            <button type="button" className="detail-focus-button" onClick={() => detailTarget.kind === 'compound' ? focusCell(detailTarget.id, detailTarget.pocket) : setActivePocket(detailTarget.pocket)}><Icon name="layers" size={15}/>Focus structure</button>
             <button type="button" className="detail-close-button" onClick={closeDetail}>Close</button>
           </div>
         </section>}
         </div>
 
-        <footer className="explorer-footer"><span><Icon name="info" size={15}/> Prediction uses a DPSP-style preview; docking values are kcal/mol.</span><span>Frontend dbALP-style preview</span></footer>
+        <footer className="explorer-footer"><span><Icon name="info" size={15}/> Prediction uses a DPSP-style preview and AI confidence.</span><span>Frontend dbALP-style preview</span></footer>
       </section>
     </div>
     </main>
