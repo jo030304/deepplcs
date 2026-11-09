@@ -97,6 +97,8 @@ function bestAiConfidenceForPocket(pocket: string) {
   return Math.max(...values, 0)
 }
 type SortKey = 'cid' | 'best'
+type MatrixSortTarget = { axis: 'target'; index: number } | { axis: 'compound'; id: string }
+type MatrixSort = MatrixSortTarget
 const columnBest = kinases.map((_, index) => Math.min(...compounds.map(compound => compound.values[index])))
 const bestPair = compounds.flatMap(compound => compound.values.map((value, index) => ({ id: compound.id, target: kinases[index][0], value }))).reduce((best, item) => item.value < best.value ? item : best)
 function cx(...names: (string | false | undefined)[]) { return names.filter(Boolean).join(' ') }
@@ -149,14 +151,36 @@ function App() {
   const [matrixMode, setMatrixMode] = useState<'prediction' | 'docking'>('prediction')
   const [aiSelections, setAiSelections] = useState<Record<string, number>>({ '2244': 1, '3672': 1, '2245': 1 })
   const [poseSelections, setPoseSelections] = useState<Record<string, number>>({ '2244': 1, '3672': 1, '2245': 1 })
-  const [query, setQuery] = useState(''); const [sortBy, setSortBy] = useState<SortKey>('cid'); const [threshold, setThreshold] = useState(-7); const [dimWeak, setDimWeak] = useState(false); const [hover, setHover] = useState<{ row: string; col: number } | null>(null)
+  const [query, setQuery] = useState(''); const [sortBy, setSortBy] = useState<SortKey>('cid'); const [matrixSort, setMatrixSort] = useState<MatrixSort | null>(null); const [threshold, setThreshold] = useState(-7); const [dimWeak, setDimWeak] = useState(false); const [hover, setHover] = useState<{ row: string; col: number } | null>(null)
   const allMatrixKeys = compounds.flatMap(compound => compound.values.map((_, index) => `${compound.id}:${index}`))
   const allMatrixSelected = allMatrixKeys.length > 0 && allMatrixKeys.every(key => matrixSelection.includes(key))
   const detailScore = detailTarget ? detailTarget.kind === 'compound' ? dockingCellScore(detailTarget.id, detailTarget.pocket) : Number(pocketData.find(item => item.name.endsWith(detailTarget.pocket))?.value ?? -7) : null
   const detailConfidence = detailTarget ? detailTarget.kind === 'compound' ? selectedAiCandidate(detailTarget.id).confidence : bestAiConfidenceForPocket(detailTarget.pocket) : 0
   const detailMeta = detailTarget?.kind === 'compound' ? ligandMeta[detailTarget.id] : undefined
   const detailPocketMeta = detailTarget ? pocketMeta[detailTarget.pocket] : undefined
-  const rows = useMemo(() => { const term = query.trim().replace(/^cid\s*/i, ''); return compounds.filter(compound => compound.id.includes(term)).sort((a, b) => sortBy === 'cid' ? a.id.localeCompare(b.id) : Math.min(...a.values) - Math.min(...b.values)) }, [query, sortBy])
+  const rows = useMemo(() => {
+    const term = query.trim().replace(/^cid\s*/i, '')
+    return compounds.filter(compound => compound.id.includes(term)).sort((a, b) => {
+      if (matrixSort?.axis === 'target') {
+        const difference = a.values[matrixSort.index] - b.values[matrixSort.index]
+        return difference || a.id.localeCompare(b.id)
+      }
+      return sortBy === 'cid' ? a.id.localeCompare(b.id) : Math.min(...a.values) - Math.min(...b.values)
+    })
+  }, [query, sortBy, matrixSort])
+  const visibleKinases = useMemo(() => {
+    const ordered = kinases.map((kinase, index) => ({ kinase, index }))
+    if (matrixSort?.axis === 'compound') {
+      const compound = compounds.find(item => item.id === matrixSort.id)
+      if (compound) {
+        ordered.sort((a, b) => {
+          const difference = compound.values[a.index] - compound.values[b.index]
+          return difference || a.index - b.index
+        })
+      }
+    }
+    return ordered
+  }, [matrixSort])
   const hits = compounds.reduce((count, compound) => count + compound.values.filter(value => value <= threshold).length, 0)
   const selectedTargetIndices = Array.from(new Set(matrixSelection.map(key => Number(key.split(':')[1])))).filter(index => Number.isInteger(index) && index >= 0 && index < kinases.length)
   const selectedTargetSet = new Set(selectedTargetIndices)
@@ -165,11 +189,27 @@ function App() {
     : [activeKinase]
   const explorerCompoundIds = selected.length ? selected : [focusedCompound]
   const selectedCellCount = matrixSelection.length || selected.length
+  const matrixSortLabel = matrixSort?.axis === 'target'
+    ? kinases[matrixSort.index]?.[0]
+    : matrixSort?.axis === 'compound'
+      ? `CID ${matrixSort.id}`
+      : null
   function exportCsv() {
     const lines = [['CID', ...kinases.map(([name, code]) => `${name} (${code})`)], ...rows.map(compound => [compound.id, ...compound.values.map(value => value.toFixed(2))])].map(line => line.join(',')).join('\n')
     const url = URL.createObjectURL(new Blob([lines], { type: 'text/csv' })); const link = document.createElement('a'); link.href = url; link.download = 'binding-affinity-map.csv'; link.click(); URL.revokeObjectURL(url)
   }
   function compoundIdsFromMatrix(keys: string[]) { return Array.from(new Set(keys.map(key => key.split(':')[0]))) }
+  function toggleMatrixSort(target: MatrixSortTarget) {
+    const isSameTarget = matrixSort
+      && matrixSort.axis === target.axis
+      && (matrixSort.axis === 'target' && target.axis === 'target' ? matrixSort.index === target.index : matrixSort.axis === 'compound' && target.axis === 'compound' ? matrixSort.id === target.id : false)
+    if (isSameTarget) {
+      setMatrixSort(null)
+      setSortBy('cid')
+      return
+    }
+    setMatrixSort(target)
+  }
   function toggleCompound(id: string) { setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]) }
   function openDetail(target: { kind: 'compound' | 'pocket'; id: string; pocket: string }) { setDetailTarget(target); setDetailOpen(true) }
   function openExplorer() {
@@ -214,14 +254,15 @@ function App() {
   return <div className="console">
     <header className="console-bar"><div className="console-brand"><span className="brand-glyph">DP</span><strong>DeepPLCS</strong><span className="brand-sub">Docking Console</span></div><div className="console-context"><span className="context-label">Campaign</span><strong>EGFR Series 04</strong><span className="run-status"><i/>Running</span></div></header>
     <main className="console-main">
-      <div className="page-bar"><div><span className="page-eyebrow">Screening overview<i/>EGFR Series 04</span><h1>Binding Affinity Map</h1><p>{compounds.length} compounds × {kinases.length} kinase targets · predicted docking score (kcal/mol) · lower is stronger</p></div><div className="page-actions"><button className="btn-outline" onClick={exportCsv}><Icon name="download" size={15}/>Export CSV</button><button className="btn-primary" disabled={!selected.length} onClick={openExplorer}><Icon name="external" size={15}/>Open explorer<span className="btn-count">{selectedCellCount}</span></button></div></div>
+      <div className="page-bar"><div><span className="page-eyebrow">Screening overview<i/>EGFR Series 04</span><h1>Binding Affinity Map</h1><p>{compounds.length} compounds × {kinases.length} kinase targets · predicted docking score (kcal/mol) · lower is stronger</p></div><div className="page-actions"><button className="btn-outline" onClick={exportCsv}><Icon name="download" size={15}/>Export CSV</button></div></div>
       <section className="stat-grid"><div className="stat-card"><span className="stat-icon blue"><Icon name="flask" size={18}/></span><div><span>Compounds</span><strong>{compounds.length}</strong><small>screened in this campaign</small></div></div><div className="stat-card"><span className="stat-icon violet"><Icon name="layers" size={18}/></span><div><span>Targets</span><strong>{kinases.length}</strong><small>kinase panel</small></div></div><div className="stat-card"><span className="stat-icon teal"><Icon name="check" size={18}/></span><div><span>Hits</span><strong>{hits}<em>/ {compounds.length * kinases.length}</em></strong><small>pairs at ≤ {threshold.toFixed(1)} kcal/mol</small></div></div><div className="stat-card is-hero"><span className="stat-icon"><Icon name="chart" size={18}/></span><div><span>Best pair</span><strong>{bestPair.value.toFixed(2)}<em>kcal/mol</em></strong><small>CID {bestPair.id} · {bestPair.target}</small></div></div></section>
       <section className="matrix-panel">
-        <div className="matrix-head"><div><h2>Compound × Target matrix</h2><p>Click a target or cell to set it for the explorer</p></div><div className="scale" aria-label="Color scale"><span>Weaker</span><i/><span>Stronger</span></div></div>
-        <div className="matrix-toolbar"><label className="search-field"><Icon name="search" size={15}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search CID" aria-label="Search compound CID"/></label><div className="seg" role="group" aria-label="Sort rows"><span>Sort</span>{([['cid', 'CID'], ['best', 'Best score']] as [SortKey, string][]).map(([key, label]) => <button key={key} className={sortBy === key ? 'active' : ''} onClick={() => setSortBy(key)}>{label}</button>)}</div><label className="field">Hit threshold<select value={threshold} onChange={event => setThreshold(Number(event.target.value))}>{[-6.5, -7, -7.5, -8].map(value => <option key={value} value={value}>≤ {value.toFixed(1)}</option>)}</select></label><label className="toggle-field"><input type="checkbox" checked={dimWeak} onChange={event => setDimWeak(event.target.checked)}/>Dim non-hits</label><button type="button" className="matrix-select-all" onClick={() => { if (allMatrixSelected) { setMatrixSelection([]); setMatrixSelectedColumns([]); setSelected([]); setEntrySelection(null) } else { setMatrixSelection(allMatrixKeys); setMatrixSelectedColumns(kinases.map((_, index) => index)); setSelected(compounds.map(compound => compound.id)); setEntrySelection(null) } }}>{allMatrixSelected ? 'Clear all' : 'Select all cells'}</button></div>
-        <div className="matrix-scroll"><table className="matrix"><thead><tr><th className="col-compound">Compound</th>{kinases.map(([name, code], index) => <th key={name} className={cx(matrixSelectedColumns.includes(index) && 'is-target', hover?.col === index && 'is-hover')} onClick={() => { const columnKeys = compounds.map(compound => `${compound.id}:${index}`); setActiveKinase(name); setEntrySelection(null); setMatrixSelectedColumns(current => current.includes(index) ? current.filter(column => column !== index) : [...current, index]); setMatrixSelection(current => { const allSelected = columnKeys.every(key => current.includes(key)); const next = allSelected ? current.filter(key => !columnKeys.includes(key)) : Array.from(new Set([...current, ...columnKeys])); setSelected(compoundIdsFromMatrix(next)); return next }) }} title={`Add or remove all compounds for ${name}`}><span>{name}</span><small>{code}</small></th>)}<th className="col-best">Row best</th></tr></thead>
-          <tbody onMouseLeave={() => setHover(null)}>{rows.map(compound => { const rowBest = Math.min(...compound.values); const rowKeys = compound.values.map((_, index) => `${compound.id}:${index}`); const rowSelected = rowKeys.every(key => matrixSelection.includes(key)); const selectRow = () => { setMatrixSelection(current => { const next = rowSelected ? current.filter(key => !rowKeys.includes(key)) : Array.from(new Set([...current, ...rowKeys])); setSelected(compoundIdsFromMatrix(next)); return next }); setEntrySelection({ compound: compound.id, target: activeKinase }); setFocusedCompound(compound.id) }; return <tr key={compound.id} className={cx(rowSelected && 'is-selected', hover?.row === compound.id && 'is-hover')}><th><span className="row-label" role="button" tabIndex={0} onClick={selectRow} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectRow() } }}><span>CID {compound.id}</span></span></th>{compound.values.map((value, index) => { const cellKey = `${compound.id}:${index}`; return <td key={index}><button className={cx('cell', value === columnBest[index] && 'is-col-best', dimWeak && value > threshold && 'is-dim', matrixSelection.includes(cellKey) && 'is-focus')} style={heatStyle(value)} onMouseEnter={() => setHover({ row: compound.id, col: index })} onClick={() => { const target = kinases[index][0]; setEntrySelection({ compound: compound.id, target }); setActiveKinase(target); setFocusedCompound(compound.id); setMatrixSelection(current => { const next = current.includes(cellKey) ? current.filter(key => key !== cellKey) : [...current, cellKey]; setSelected(compoundIdsFromMatrix(next)); return next }) }} title={`CID ${compound.id} · ${kinases[index][0]} · ${value.toFixed(2)} kcal/mol`}>{value.toFixed(2)}</button></td> })}<td className="col-best"><b>{rowBest.toFixed(2)}</b><small>{kinases[compound.values.indexOf(rowBest)][0]}</small></td></tr> })}{!rows.length && <tr><td colSpan={kinases.length + 2} className="matrix-empty">No compounds match “{query}”.</td></tr>}</tbody>
-          <tfoot><tr><th>Target best</th>{columnBest.map((value, index) => <td key={index} className={matrixSelectedColumns.includes(index) ? 'is-target' : ''}>{value.toFixed(2)}</td>)}<td/></tr></tfoot></table></div>
+        <div className="matrix-head"><div><h2>Compound × Target matrix</h2><p>{matrixSortLabel ? <>Sorted by {matrixSortLabel} · Strongest first · click again to turn off</> : 'Click a target or CID to select it and sort the matrix'}</p></div><div className="scale" aria-label="Color scale"><span>Weaker</span><i/><span>Stronger</span></div></div>
+        <div className="matrix-toolbar"><label className="search-field"><Icon name="search" size={15}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search CID" aria-label="Search compound CID"/></label><div className="seg" role="group" aria-label="Sort rows"><span>Sort</span>{([['cid', 'CID'], ['best', 'Best score']] as [SortKey, string][]).map(([key, label]) => <button key={key} className={sortBy === key && !matrixSort ? 'active' : ''} onClick={() => { setMatrixSort(null); setSortBy(key) }}>{label}</button>)}</div><label className="field">Hit threshold<select value={threshold} onChange={event => setThreshold(Number(event.target.value))}>{[-6.5, -7, -7.5, -8].map(value => <option key={value} value={value}>≤ {value.toFixed(1)}</option>)}</select></label><label className="toggle-field"><input type="checkbox" checked={dimWeak} onChange={event => setDimWeak(event.target.checked)}/>Dim non-hits</label><button type="button" className="matrix-select-all" onClick={() => { if (allMatrixSelected) { setMatrixSelection([]); setMatrixSelectedColumns([]); setSelected([]); setEntrySelection(null) } else { setMatrixSelection(allMatrixKeys); setMatrixSelectedColumns(kinases.map((_, index) => index)); setSelected(compounds.map(compound => compound.id)); setEntrySelection(null) } }}>{allMatrixSelected ? 'Clear all' : 'Select all cells'}</button></div>
+        <div className="matrix-scroll"><table className="matrix"><thead><tr><th className="col-compound">Compound</th>{visibleKinases.map(({ kinase: [name, code], index }) => { const isSorted = matrixSort?.axis === 'target' && matrixSort.index === index; return <th key={name} className={cx(matrixSelectedColumns.includes(index) && 'is-target', hover?.col === index && 'is-hover', isSorted && 'is-sort-active')} onClick={() => { const columnKeys = compounds.map(compound => `${compound.id}:${index}`); setActiveKinase(name); setEntrySelection(null); setMatrixSelectedColumns(current => current.includes(index) ? current.filter(column => column !== index) : [...current, index]); setMatrixSelection(current => { const allSelected = columnKeys.every(key => current.includes(key)); const next = allSelected ? current.filter(key => !columnKeys.includes(key)) : Array.from(new Set([...current, ...columnKeys])); setSelected(compoundIdsFromMatrix(next)); return next }); toggleMatrixSort({ axis: 'target', index }) }} title={`Add or remove all compounds for ${name}; click to sort CID rows`}><span>{name}</span><small>{code}</small></th> })}<th className="col-best">Row best</th></tr></thead>
+          <tbody onMouseLeave={() => setHover(null)}>{rows.map(compound => { const rowBest = Math.min(...compound.values); const rowKeys = compound.values.map((_, index) => `${compound.id}:${index}`); const rowSelected = rowKeys.every(key => matrixSelection.includes(key)); const isSorted = matrixSort?.axis === 'compound' && matrixSort.id === compound.id; const selectRow = () => { setMatrixSelection(current => { const next = rowSelected ? current.filter(key => !rowKeys.includes(key)) : Array.from(new Set([...current, ...rowKeys])); setSelected(compoundIdsFromMatrix(next)); return next }); setEntrySelection({ compound: compound.id, target: activeKinase }); setFocusedCompound(compound.id); toggleMatrixSort({ axis: 'compound', id: compound.id }) }; return <tr key={compound.id} className={cx(rowSelected && 'is-selected', hover?.row === compound.id && 'is-hover')}><th><span className={cx('row-label', isSorted && 'is-sort-active')} role="button" tabIndex={0} onClick={selectRow} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectRow() } }} title={`Add or remove all cells for CID ${compound.id}; click to sort target columns`}><span>CID {compound.id}</span></span></th>{visibleKinases.map(({ index }) => { const value = compound.values[index]; const cellKey = `${compound.id}:${index}`; return <td key={index}><button className={cx('cell', value === columnBest[index] && 'is-col-best', dimWeak && value > threshold && 'is-dim', matrixSelection.includes(cellKey) && 'is-focus')} style={heatStyle(value)} onMouseEnter={() => setHover({ row: compound.id, col: index })} onClick={() => { const target = kinases[index][0]; setEntrySelection({ compound: compound.id, target }); setActiveKinase(target); setFocusedCompound(compound.id); setMatrixSelection(current => { const next = current.includes(cellKey) ? current.filter(key => key !== cellKey) : [...current, cellKey]; setSelected(compoundIdsFromMatrix(next)); return next }) }} title={`CID ${compound.id} · ${kinases[index][0]} · ${value.toFixed(2)} kcal/mol`}>{value.toFixed(2)}</button></td> })}<td className="col-best"><b>{rowBest.toFixed(2)}</b><small>{kinases[compound.values.indexOf(rowBest)][0]}</small></td></tr> })}{!rows.length && <tr><td colSpan={kinases.length + 2} className="matrix-empty">No compounds match “{query}”.</td></tr>}</tbody>
+          <tfoot><tr><th>Target best</th>{visibleKinases.map(({ index }) => <td key={index} className={matrixSelectedColumns.includes(index) ? 'is-target' : ''}>{columnBest[index].toFixed(2)}</td>)}<td/></tr></tfoot></table></div>
+        <div className="matrix-panel-footer"><button className="btn-primary" disabled={!selected.length} onClick={openExplorer}><Icon name="external" size={15}/>View details<span className="btn-count">{selectedCellCount}</span></button></div>
       </section>
     </main>
     {showExplorer && <div className="explorer-backdrop" onClick={event => { if (event.target === event.currentTarget) { setDetailOpen(false); setShowExplorer(false) } }}>
