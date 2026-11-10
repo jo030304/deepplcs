@@ -253,7 +253,7 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
           plugin.handleResize()
           plugin.managers.camera.reset()
           plugin.managers.camera.setSnapshot(view.snapshot, 0)
-          if (currentAnchors[0]) focusCameraOnPocket(plugin, atoms, currentAnchors[0], 0)
+          if (currentAnchors[0]) focusCameraOnPocket(plugin, atoms, currentAnchors[0], 550)
           onLoaded(info, !!ligand)
           return
         }
