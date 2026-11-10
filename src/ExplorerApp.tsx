@@ -117,13 +117,45 @@ function Molecule({ color = '#20a9ed', small = false }: { color?: string; small?
   return <svg className={small ? 'molecule molecule-small' : 'molecule'} viewBox="0 0 170 88" aria-label="compound structure"><g stroke={color} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" fill="none"><path d="M26 48 45 22l34 3 17 29-19 25-35-4Z"/><path d="m79 25 30-14 25 19-13 30-25-6"/><path d="m45 22 4-15m30 18 13 18m-43 7 31 9m23-41 19 12m-8 24 18 14"/></g><g fill={color} stroke="#fff" strokeWidth="2"><circle cx="26" cy="48" r="6"/><circle cx="45" cy="22" r="6"/><circle cx="79" cy="25" r="6"/><circle cx="96" cy="54" r="6"/><circle cx="77" cy="79" r="6"/><circle cx="42" cy="75" r="6"/><circle cx="109" cy="11" r="6"/><circle cx="134" cy="30" r="6"/><circle cx="121" cy="60" r="6"/></g><g fill="#ff5364"><circle cx="49" cy="7" r="4"/><circle cx="143" cy="44" r="4"/></g></svg>
 }
 
-const ProteinScene = memo(function ProteinScene({ pocket }: { pocket: string }) {
+const ProteinScene = memo(function ProteinScene({ pocket, onLoaded }: { pocket: string; onLoaded?: () => void }) {
   const [error, setError] = useState('')
-  const onLoaded = useCallback(() => setError(''), [])
+  const handleLoaded = useCallback(() => { setError(''); onLoaded?.() }, [onLoaded])
   const onError = useCallback((message: string) => setError(message), [])
-  const viewer = <DockingVisualizer source={demoSource} activePocket={pocket} onLoaded={onLoaded} onError={onError} />
+  const viewer = <DockingVisualizer source={demoSource} activePocket={pocket} onLoaded={handleLoaded} onError={onError} />
   return <div className="molstar-stage">{viewer}{error && <div className="molstar-error">Mol*를 초기화하지 못했습니다: {error}</div>}</div>
 })
+
+type CompareTarget = { name: string; code: string; pocket: string }
+const CompareStructure = memo(function CompareStructure({ target, onLoaded }: { target: CompareTarget; onLoaded: (key: string) => void }) {
+  const key = `${target.name}-${target.code}`
+  const handleLoaded = useCallback(() => onLoaded(key), [key, onLoaded])
+  return <article className="compare-card"><div className="compare-card-header"><div><strong>{target.name}</strong><small>{target.code}</small></div><span>Pocket {target.pocket}</span></div><div className="compare-card-scene"><ProteinScene pocket={target.pocket} onLoaded={handleLoaded}/></div></article>
+})
+
+function CompareModal({ targets, onClose }: { targets: CompareTarget[]; onClose: () => void }) {
+  const [loadedKeys, setLoadedKeys] = useState<string[]>([])
+  const loadedCount = loadedKeys.length
+  const isComplete = loadedCount === targets.length
+  const visibleTargets = targets.slice(0, Math.min(targets.length, loadedCount + 1))
+  const markLoaded = useCallback((key: string) => setLoadedKeys(current => current.includes(key) ? current : [...current, key]), [])
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKeyDown)
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.removeEventListener('keydown', onKeyDown); document.body.style.overflow = previousOverflow }
+  }, [onClose])
+  return <div className="compare-backdrop" role="dialog" aria-modal="true" aria-label="Compare structures">
+    <section className="compare-modal">
+      <header className="compare-modal-header"><div><span className="eyebrow blue-text">STRUCTURE COMPARISON</span><h2>Compare structures</h2><p>{targets.length} selected targets · Pocket {targets[0]?.pocket ?? '—'} highlighted</p></div><button type="button" className="detail-drawer-close" onClick={onClose} aria-label="Close comparison"><Icon name="close" size={20}/></button></header>
+      <div className="compare-viewport">
+        <div className="compare-grid">{visibleTargets.map(target => <CompareStructure key={`${target.name}-${target.code}`} target={target} onLoaded={markLoaded}/>)}</div>
+      </div>
+      {!isComplete && <div className="compare-loading-overlay"><div className="compare-loading-card"><span className="eyebrow blue-text">PREPARING STRUCTURES</span><strong>{loadedCount} / {targets.length}</strong><p>Visualizers are loading one at a time.</p><div className="compare-progress-track"><i style={{ width: `${targets.length ? loadedCount / targets.length * 100 : 0}%` }}/></div><small>{targets[loadedCount]?.name ?? 'Finalizing comparison'} loading</small></div></div>}
+      <footer className="compare-modal-footer"><span>{isComplete ? 'Scroll horizontally to compare all selected structures' : `${loadedCount} / ${targets.length} structures loaded`}</span><button type="button" onClick={onClose}>Close</button></footer>
+    </section>
+  </div>
+}
 
 type ChoiceOption = { value: number; badge: string; title: string; meta: string }
 function ResultSelect({ label, value, options, onChange }: { label: string; value: number; options: ChoiceOption[]; onChange: (value: number) => void }) {
@@ -150,7 +182,7 @@ function CheckBox({ checked, color = 'blue', onClick }: { checked: boolean; colo
 function App() {
   const [activeKinase, setActiveKinase] = useState('EGFR'); const [activePocket, setActivePocket] = useState('A'); const [selected, setSelected] = useState<string[]>([]); const [matrixSelection, setMatrixSelection] = useState<string[]>([]); const [matrixSelectedColumns, setMatrixSelectedColumns] = useState<number[]>([]); const [matrixSelectedRows, setMatrixSelectedRows] = useState<string[]>([]); const [showPockets, setShowPockets] = useState(true)
   const [detailTarget, setDetailTarget] = useState<{ kind: 'compound' | 'pocket'; id: string; pocket: string } | null>(null)
-  const [detailOpen, setDetailOpen] = useState(false)
+  const [detailOpen, setDetailOpen] = useState(false); const [compareOpen, setCompareOpen] = useState(false)
   const [focusedCompound, setFocusedCompound] = useState('2244')
   const [aiSelections, setAiSelections] = useState<Record<string, number>>({ '2244': 1, '3672': 1, '2245': 1 })
   const [query, setQuery] = useState(''); const [sortBy, setSortBy] = useState<SortKey>('cid'); const [matrixSort, setMatrixSort] = useState<MatrixSort | null>(null); const [threshold, setThreshold] = useState(-7); const [dimWeak, setDimWeak] = useState(false); const [hover, setHover] = useState<{ row: string; col: number } | null>(null)
@@ -186,6 +218,8 @@ function App() {
   const hasExplorerSelection = selected.length > 0 || matrixSelection.length > 0
   const selectedTargetIndices = Array.from(new Set(matrixSelection.map(key => Number(key.split(':')[1])))).filter(index => Number.isInteger(index) && index >= 0 && index < kinases.length)
   const selectedTargetSet = new Set(selectedTargetIndices)
+  const compareTargetIndices = selectedTargetIndices.length ? selectedTargetIndices : [Math.max(0, kinases.findIndex(([name]) => name === activeKinase))]
+  const compareTargets = compareTargetIndices.map(index => ({ name: kinases[index][0], code: kinases[index][1], pocket: activePocket }))
   const explorerKinases = !hasExplorerSelection ? [] : selectedTargetIndices.length
     ? kinases.filter((_, index) => selectedTargetSet.has(index)).map(([name]) => name)
     : [activeKinase]
@@ -244,6 +278,7 @@ function App() {
     setMatrixSelectedColumns(current => current.filter(index => compounds.every(compound => next.includes(`${compound.id}:${index}`))))
   }
   function closeDetail() { setDetailOpen(false) }
+  function openCompare() { if (hasExplorerSelection) setCompareOpen(true) }
   return <div className="console">
     <header className="console-bar"><div className="console-brand"><img className="brand-logo" src="/favicon.svg" alt="DeepPLCS"/><strong>DeepPLCS</strong><span className="brand-sub">Screening Console</span></div><div className="console-context"><span className="context-label">Campaign</span><strong>EGFR Series 04</strong><span className="run-status"><i/>Running</span></div></header>
     <main className="console-main">
@@ -262,7 +297,7 @@ function App() {
           <div><span className="eyebrow blue-text">STRUCTURE EXPLORER</span><h2>Structure Explorer</h2></div>
           <div className="explorer-actions">
             {hasExplorerSelection ? <div className="segmented explorer-protein-tabs" aria-label="Select protein">{explorerKinases.map(name => <button key={name} className={activeKinase === name ? 'active' : ''} onClick={() => setActiveKinase(name)}>{name}</button>)}</div> : <span className="explorer-selection-hint">Select a heatmap cell</span>}
-            <button className="compare-button" onClick={() => setSelected(compounds.map(c => c.id))}><Icon name="grid" size={17}/>Compare all structures</button>
+            <button className="compare-button" disabled={!hasExplorerSelection} onClick={openCompare}><Icon name="grid" size={17}/>Compare all structures</button>
           </div>
         </div>
         <div className="explorer-grid explorer-grid-layout">
@@ -355,6 +390,7 @@ function App() {
       </section>
     </div>
     </main>
+    {compareOpen && <CompareModal targets={compareTargets} onClose={() => setCompareOpen(false)}/>} 
   </div>
 }
 
