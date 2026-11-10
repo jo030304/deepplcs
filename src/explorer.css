@@ -288,13 +288,20 @@ button { font: inherit; cursor: pointer; border: 0; } button:focus-visible { out
 .scene-frame > .explorer-empty-state { height: 100%; box-sizing: border-box; border: 0; border-radius: 0; background: #f6f9fe; }
 .scene-toolbar button:disabled { opacity: .4; cursor: default; }
 .explorer-inline .explorer-grid-layout { flex: 0 0 auto; }
+.explorer-inline .explorer-grid-layout { grid-template-columns: minmax(0, 1fr); }
+.explorer-inline .explorer-matrix-wide { margin: 0 28px 22px; }
+.explorer-inline .explorer-matrix-wide .explorer-matrix-table { max-height: 460px; overflow: auto; scrollbar-gutter: stable; }
+.explorer-inline .explorer-matrix-wide .explorer-matrix-table::-webkit-scrollbar { width: 8px; height: 8px; }
+.explorer-inline .explorer-matrix-wide .explorer-matrix-table::-webkit-scrollbar-track { background: #f0f4fa; }
+.explorer-inline .explorer-matrix-wide .explorer-matrix-table::-webkit-scrollbar-thumb { border: 2px solid #f0f4fa; border-radius: 999px; background: #a9bbd8; }
+.explorer-inline .explorer-matrix-wide .explorer-matrix-head { position: sticky; top: 0; z-index: 2; }
 .explorer-inline .explorer-bottom-layout { flex: 0 0 auto; height: auto; min-height: 0; overflow: visible; }
 .explorer-inline .results-panel, .explorer-inline .pockets-panel { height: auto; max-height: none; overflow: visible; padding-right: 0; }
 .explorer-inline .detail-drawer-slot { display: none; position: static; height: auto; overflow: visible; pointer-events: auto; }
 .explorer-inline .detail-drawer-slot.is-open { display: block; }
 .explorer-inline .detail-drawer-slot .detail-drawer, .explorer-inline .detail-drawer-slot.is-open .detail-drawer { height: auto; min-height: 0; opacity: 1; pointer-events: auto; transform: none; }
 .explorer-inline .explorer-bottom-layout.has-detail .results-panel, .explorer-inline .explorer-bottom-layout.has-detail .pockets-panel { padding-bottom: 0; scroll-padding-bottom: 0; }
-@media (max-width: 640px) { .explorer-inline { margin-top: 22px; }.explorer-inline-panel { border-radius: 16px; }.explorer-inline .explorer-top, .explorer-inline .explorer-footer { padding-left: 15px; padding-right: 15px; } }
+@media (max-width: 640px) { .explorer-inline { margin-top: 22px; }.explorer-inline-panel { border-radius: 16px; }.explorer-inline .explorer-top, .explorer-inline .explorer-footer { padding-left: 15px; padding-right: 15px; }.explorer-inline .explorer-matrix-wide { margin: 0 15px 16px; padding: 14px; }.explorer-inline .explorer-matrix-wide .explorer-matrix-table { max-height: 420px; } }
 
 /* Keep opened details pinned to the viewport bottom while the page scrolls. */
 .explorer-inline .detail-drawer-slot { position: fixed; right: 0; bottom: 0; left: 0; z-index: 50; display: none; height: auto; padding: 0 32px; overflow: visible; pointer-events: none; box-sizing: border-box; }

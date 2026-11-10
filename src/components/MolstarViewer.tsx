@@ -13,6 +13,7 @@ import { StructureElement } from 'molstar/lib/mol-model/structure.js'
 import type { Structure } from 'molstar/lib/mol-model/structure.js'
 import type { Expression } from 'molstar/lib/mol-script/language/expression.js'
 import { Vec3, Vec4 } from 'molstar/lib/mol-math/linear-algebra.js'
+import { useMemo } from 'react'
 import { inspectPdb } from '../data/demoData'
 import type { StructureInfo, StructureSource, ViewerState } from '../data/demoData'
 export interface ViewerHandle { setVisible: (key: keyof ViewerState, visible: boolean) => void }
@@ -146,14 +147,33 @@ function showcaseCamera(atoms: Atom[]) {
   return { dir, snapshot: { target, position: Vec3.scaleAndAdd(Vec3(), target, dir, 36), up } }
 }
 
+function focusCameraOnPocket(plugin: PluginUIContext, atoms: Atom[], anchor: SceneAnchor, durationMs: number) {
+  const camera = plugin.canvas3d?.camera
+  if (!camera) return
+  const protein = centroid(atoms.filter(atom => !atom.het))
+  const outward = Vec3.normalize(Vec3(), Vec3.sub(Vec3(), anchor.at, protein))
+  if (Vec3.magnitude(outward) === 0) {
+    camera.center(anchor.at, durationMs)
+    return
+  }
+  const current = camera.getSnapshot()
+  const distance = Math.max(30, Vec3.distance(current.position, current.target))
+  const position = Vec3.scaleAndAdd(Vec3(), anchor.at, outward, distance)
+  const forward = Vec3.normalize(Vec3(), Vec3.sub(Vec3(), anchor.at, position))
+  const right = Vec3.normalize(Vec3(), Vec3.cross(Vec3(), forward, current.up))
+  const up = Vec3.normalize(Vec3(), Vec3.cross(Vec3(), right, forward))
+  camera.setState({ target: anchor.at, position, up }, durationMs)
+}
+
 export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarViewer({ source, onLoaded, onError, surfaceInitiallyVisible = false, pockets, activePocket }, ref) {
   const host = useRef<HTMLDivElement>(null)
   const labels = useRef<Record<string, HTMLSpanElement | null>>({})
   const instance = useRef<PluginUIContext | null>(null)
   const representations = useRef<Partial<Record<keyof ViewerState, string>>>({})
-  const pocketsRef = useRef(pockets)
+  const pocketsRef = useRef<PocketSpec[]>([])
   const showcase = useRef<{ plugin: PluginUIContext; data: Structure; overpaintRef: string; atoms: Atom[]; anchors: SceneAnchor[]; placeLabels: () => void } | null>(null)
-  pocketsRef.current = pockets
+  const visiblePockets = useMemo(() => activePocket ? (pockets ?? []).filter(pocket => pocket.key === activePocket) : [], [pockets, activePocket])
+  pocketsRef.current = visiblePockets
   useImperativeHandle(ref, () => ({
     setVisible(key, visible) {
       const p = instance.current, id = representations.current[key]
@@ -205,6 +225,7 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
         const ligand = await plugin.builders.structure.tryCreateComponentStatic(structure, 'ligand')
         if (pocketsRef.current && polymer) {
           const atoms = readAtoms(text), view = showcaseCamera(atoms), currentPockets = pocketsRef.current
+          const currentAnchors = sceneAnchors(atoms, currentPockets)
           const showcaseResult = await buildShowcase(plugin, structure, polymer, ligand, currentPockets, ligand ? occludingResidues(atoms, view.dir, 4.2) : [])
           if (cancelled) return
           instance.current = plugin
@@ -227,11 +248,12 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
               label.style.transform = `translate(${x}px, ${Math.max(label.offsetHeight + 8, y - lift)}px) translate(-50%, -100%)`
             }
           }
-          showcase.current = { plugin, data: structure.data!, overpaintRef: showcaseResult.overpaintRef, atoms, anchors: sceneAnchors(atoms, currentPockets), placeLabels }
+          showcase.current = { plugin, data: structure.data!, overpaintRef: showcaseResult.overpaintRef, atoms, anchors: currentAnchors, placeLabels }
           plugin.canvas3d?.didDraw.subscribe(placeLabels)
           plugin.handleResize()
           plugin.managers.camera.reset()
           plugin.managers.camera.setSnapshot(view.snapshot, 0)
+          if (currentAnchors[0]) focusCameraOnPocket(plugin, atoms, currentAnchors[0], 0)
           onLoaded(info, !!ligand)
           return
         }
@@ -270,15 +292,16 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
   }, [source, onLoaded, onError, surfaceInitiallyVisible])
   useEffect(() => {
     const state = showcase.current
-    if (!state || !pockets) return
-    state.anchors = sceneAnchors(state.atoms, pockets)
+    if (!state) return
+    state.anchors = sceneAnchors(state.atoms, visiblePockets)
+    if (state.anchors[0]) focusCameraOnPocket(state.plugin, state.atoms, state.anchors[0], 550)
     state.placeLabels()
-    void updateShowcaseOverpaint(state.plugin, state.overpaintRef, state.data, pockets)
-  }, [pockets])
+    void updateShowcaseOverpaint(state.plugin, state.overpaintRef, state.data, visiblePockets)
+  }, [visiblePockets])
   if (!pockets) return <div ref={host} className="absolute inset-0 overflow-hidden" />
   return <div className="absolute inset-0 overflow-hidden">
     <div ref={host} className="absolute inset-0" style={{ position: 'absolute', inset: 0, zIndex: 0, isolation: 'isolate' }} />
-    {pockets.map(p => <span key={p.key} ref={el => { labels.current[p.key] = el }} className={`scene-label scene-label-${p.tone} ${activePocket === p.key ? 'is-active' : ''}`}>{p.label}</span>)}
+    {visiblePockets.map(p => <span key={p.key} ref={el => { labels.current[p.key] = el }} className={`scene-label scene-label-${p.tone} is-active`}>{p.label}</span>)}
   </div>
 })
 
