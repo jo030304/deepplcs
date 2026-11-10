@@ -296,6 +296,15 @@ button { font: inherit; cursor: pointer; border: 0; } button:focus-visible { out
 .explorer-inline .explorer-bottom-layout.has-detail .results-panel, .explorer-inline .explorer-bottom-layout.has-detail .pockets-panel { padding-bottom: 0; scroll-padding-bottom: 0; }
 @media (max-width: 640px) { .explorer-inline { margin-top: 22px; }.explorer-inline-panel { border-radius: 16px; }.explorer-inline .explorer-top, .explorer-inline .explorer-footer { padding-left: 15px; padding-right: 15px; } }
 
+/* Keep opened details pinned to the viewport bottom while the page scrolls. */
+.explorer-inline .detail-drawer-slot { position: fixed; right: 0; bottom: 0; left: 0; z-index: 50; display: none; height: auto; padding: 0 32px; overflow: visible; pointer-events: none; box-sizing: border-box; }
+.explorer-inline .detail-drawer-slot.is-open { display: block; }
+.explorer-inline .detail-drawer-slot .detail-drawer { width: min(100%, 1440px); max-height: min(42vh, 360px); margin: 0 auto; overflow: auto; border: 1px solid #cfe0f3; border-bottom: 0; border-radius: 16px 16px 0 0; box-shadow: 0 -14px 36px rgb(24 55 110 / 18%); }
+@media (max-width: 640px) {
+  .explorer-inline .detail-drawer-slot { padding: 0; }
+  .explorer-inline .detail-drawer-slot .detail-drawer { max-height: 70vh; border-radius: 16px 16px 0 0; }
+}
+
 .detail-drawer { position: relative; margin: 0 28px 18px; padding: 14px 18px 16px; border: 1px solid #cfe0f3; border-radius: 13px; background: linear-gradient(180deg, #fbfdff, #f4f8fe); box-shadow: 0 10px 24px #24518c14; animation: detail-drawer-rise .2s ease-out; }
 .detail-drawer-handle { position: absolute; top: 7px; left: 50%; width: 54px; height: 4px; border-radius: 999px; background: #9bb1d2; transform: translateX(-50%); }
 .detail-drawer-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding-top: 3px; }
