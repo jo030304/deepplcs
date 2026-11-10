@@ -85,6 +85,7 @@ button { font: inherit; cursor: pointer; border: 0; } button:focus-visible { out
 .console .console-bar { position: sticky; top: 0; z-index: 10; height: 60px; display: flex; align-items: center; gap: 22px; padding: 0 32px; background: rgb(255 255 255 / 72%); border-bottom: 1px solid rgb(14 26 51 / 6%); backdrop-filter: saturate(1.6) blur(14px); }
 .console .console-brand { display: flex; align-items: center; gap: 10px; font-size: 15px; }
 .console .brand-glyph { width: 30px; height: 30px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--c-accent), var(--c-accent-2)); border-radius: 9px; font-size: 11px; font-weight: 800; letter-spacing: -.02em; box-shadow: 0 6px 14px -4px rgb(77 80 232 / 55%), inset 0 1px 0 rgb(255 255 255 / 25%); }
+.console .brand-logo { width: 30px; height: 30px; display: block; border-radius: 9px; box-shadow: 0 6px 14px -4px rgb(77 80 232 / 55%); }
 .console .console-brand strong { color: var(--c-ink); font-weight: 750; letter-spacing: -.02em; }
 .console .brand-sub { padding-left: 11px; color: var(--c-ink-3); border-left: 1px solid var(--c-line); font-size: 13px; font-weight: 500; }
 .console .console-context { display: flex; align-items: center; gap: 10px; margin-left: 8px; padding: 6px 8px 6px 12px; background: rgb(255 255 255 / 80%); border: 1px solid var(--c-line); border-radius: 999px; font-size: 13px; }
