@@ -285,6 +285,11 @@ function App() {
     ? kinases.filter((_, index) => selectedTargetSet.has(index)).map(([name]) => name)
     : [activeKinase]
   const explorerCompoundIds = hasExplorerSelection ? (selected.length ? selected : [focusedCompound]) : []
+  const explorerCells = explorerCompoundIds.flatMap(id => pocketOrder.map(pocket => ({ id, pocket, score: predictionCellScore(id, pocket) })))
+  const explorerPocketExtremes = explorerCells.length ? {
+    maxScore: explorerCells.reduce((best, item) => Math.abs(item.score - 1) < Math.abs(best - 1) ? item.score : best, explorerCells[0].score),
+    minScore: explorerCells.reduce((best, item) => Math.abs(item.score + 1) < Math.abs(best + 1) ? item.score : best, explorerCells[0].score),
+  } : null
   const matrixSortLabel = matrixSort?.axis === 'target'
     ? kinases[matrixSort.index]?.[0]
     : matrixSort?.axis === 'compound'
@@ -378,7 +383,8 @@ function App() {
                 const pocketId = item.name.slice(-1)
                 const dpsp = predictionCellScore(id, pocketId)
                 const isFocused = activePocket === pocketId && focusedCompound === id
-                return <button type="button" key={item.name} className={cx('explorer-matrix-cell', item.tone, 'is-prediction', isFocused && 'is-selected')} style={dpspStyle(dpsp)} onClick={() => { focusCell(id, pocketId); if (!selected.includes(id)) toggleCompound(id); openDetail({ kind: 'compound', id, pocket: pocketId }) }}><strong>{dpsp.toFixed(2)}</strong><small>DPSP</small></button>
+                const isPocketExtreme = explorerPocketExtremes !== null && (dpsp === explorerPocketExtremes.maxScore || dpsp === explorerPocketExtremes.minScore)
+                return <button type="button" key={item.name} className={cx('explorer-matrix-cell', item.tone, 'is-prediction', isFocused && 'is-selected', isPocketExtreme && 'is-pocket-extreme')} style={dpspStyle(dpsp)} onClick={() => { focusCell(id, pocketId); if (!selected.includes(id)) toggleCompound(id); openDetail({ kind: 'compound', id, pocket: pocketId }) }}><strong>{dpsp.toFixed(2)}</strong><small>DPSP</small></button>
               })}
             </div>)}
           </div> : <div className="explorer-empty-state"><Icon name="info" size={18}/><span>Ligand and pocket scores will appear after a heatmap selection.</span></div>}

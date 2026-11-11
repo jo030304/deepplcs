@@ -213,12 +213,13 @@ button { font: inherit; cursor: pointer; border: 0; } button:focus-visible { out
 .explorer-matrix-row { padding: 0 3px 3px; }
 .explorer-matrix-label { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 0 5px; color: #25427e; background: #fff; font-size: 11px; font-weight: 800; }
 .explorer-matrix-label .check-box { width: 23px; height: 23px; flex-basis: 23px; }
-.explorer-matrix-cell { min-height: 62px; color: #173f9b; border: 0; border-radius: 4px; background: #cfe4fb; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 14px; font-weight: 700; transition: .18s; }
+.explorer-matrix-cell { position: relative; min-height: 62px; color: #173f9b; border: 0; border-radius: 4px; background: #cfe4fb; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 14px; font-weight: 700; transition: .18s; }
 .explorer-matrix-cell.cyan { background: #cde5fa; }
 .explorer-matrix-cell.blue { background: #c8ddf5; }
 .explorer-matrix-cell.violet { background: #e1d6fb; color: #5332a7; }
 .explorer-matrix-cell:hover { filter: brightness(.97); box-shadow: inset 0 0 0 2px #719be5; }
 .explorer-matrix-cell.is-selected { color: #fff; background: #1f5de7; box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px #1f5de7; }
+.explorer-matrix-cell.is-pocket-extreme::after { content: ''; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: #ffc857; box-shadow: 0 0 0 2px rgb(255 255 255 / 55%); }
 .explorer-bottom-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(360px, .95fr); gap: 22px; padding: 0 28px 22px; }
 .results-panel, .pockets-panel { min-width: 0; }
 .results-modern-heading, .pockets-modern-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; margin: 8px 3px 11px; }
