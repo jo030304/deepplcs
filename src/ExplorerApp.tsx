@@ -126,30 +126,92 @@ const ProteinScene = memo(function ProteinScene({ pocket, onLoaded }: { pocket: 
 })
 
 type CompareTarget = { name: string; code: string; pocket: string }
-const CompareStructure = memo(function CompareStructure({ target, onLoaded }: { target: CompareTarget; onLoaded: (key: string) => void }) {
+const CompareStructure = memo(function CompareStructure({ target, onLoaded, isDragOver, onDragStart, onDragOver, onDrop, onDragEnd }: { target: CompareTarget; onLoaded: (key: string) => void; isDragOver: boolean; onDragStart: (key: string) => void; onDragOver: (event: React.DragEvent<HTMLElement>, key: string) => void; onDrop: (event: React.DragEvent<HTMLElement>, key: string) => void; onDragEnd: () => void }) {
   const key = `${target.name}-${target.code}`
   const handleLoaded = useCallback(() => onLoaded(key), [key, onLoaded])
-  return <article className="compare-card"><div className="compare-card-header"><div><strong>{target.name}</strong><small>{target.code}</small></div><span>Pocket {target.pocket}</span></div><div className="compare-card-scene"><ProteinScene pocket={target.pocket} onLoaded={handleLoaded}/></div></article>
+  return <article className={cx('compare-card', isDragOver && 'is-drag-over')} onDragOver={event => onDragOver(event, key)} onDrop={event => onDrop(event, key)}><div className="compare-card-header" draggable title="Drag to reposition" onDragStart={event => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', key); onDragStart(key) }} onDragEnd={onDragEnd}><div><strong>{target.name}</strong><small>{target.code}</small></div><span>Pocket {target.pocket}</span></div><div className="compare-card-scene"><ProteinScene pocket={target.pocket} onLoaded={handleLoaded}/></div></article>
 })
 
 function CompareModal({ targets, onClose }: { targets: CompareTarget[]; onClose: () => void }) {
+  const [orderedTargets, setOrderedTargets] = useState(targets)
   const [loadedKeys, setLoadedKeys] = useState<string[]>([])
+  const [dragKey, setDragKey] = useState('')
+  const [dragOverKey, setDragOverKey] = useState('')
+  const viewportRef = useRef<HTMLDivElement>(null)
+  const autoScrollFrame = useRef<number | null>(null)
+  const autoScrollDirection = useRef(0)
   const loadedCount = loadedKeys.length
   const isComplete = loadedCount === targets.length
-  const visibleTargets = targets.slice(0, Math.min(targets.length, loadedCount + 1))
+  const visibleTargets = orderedTargets.slice(0, Math.min(orderedTargets.length, loadedCount + 1))
   const markLoaded = useCallback((key: string) => setLoadedKeys(current => current.includes(key) ? current : [...current, key]), [])
+  const stopAutoScroll = useCallback(() => {
+    autoScrollDirection.current = 0
+    if (autoScrollFrame.current !== null) {
+      cancelAnimationFrame(autoScrollFrame.current)
+      autoScrollFrame.current = null
+    }
+  }, [])
+  const handleViewportDragOver = useCallback((event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    if (!dragKey) return
+    const viewport = viewportRef.current
+    if (!viewport) return
+    const bounds = viewport.getBoundingClientRect()
+    const edgeSize = Math.min(120, bounds.width * .2)
+    const direction = event.clientX <= bounds.left + edgeSize ? -1 : event.clientX >= bounds.right - edgeSize ? 1 : 0
+    if (!direction) {
+      stopAutoScroll()
+      return
+    }
+    autoScrollDirection.current = direction
+    if (autoScrollFrame.current !== null) return
+    const scroll = () => {
+      const current = viewportRef.current
+      const currentDirection = autoScrollDirection.current
+      if (!current || !currentDirection) {
+        autoScrollFrame.current = null
+        return
+      }
+      current.scrollLeft += currentDirection * 14
+      autoScrollFrame.current = requestAnimationFrame(scroll)
+    }
+    autoScrollFrame.current = requestAnimationFrame(scroll)
+  }, [dragKey, stopAutoScroll])
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
     document.addEventListener('keydown', onKeyDown)
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    return () => { document.removeEventListener('keydown', onKeyDown); document.body.style.overflow = previousOverflow }
-  }, [onClose])
+    return () => { stopAutoScroll(); document.removeEventListener('keydown', onKeyDown); document.body.style.overflow = previousOverflow }
+  }, [onClose, stopAutoScroll])
+  function moveTarget(targetKey: string) {
+    if (!dragKey || dragKey === targetKey) return
+    setOrderedTargets(current => {
+      const from = current.findIndex(target => `${target.name}-${target.code}` === dragKey)
+      const to = current.findIndex(target => `${target.name}-${target.code}` === targetKey)
+      if (from < 0 || to < 0) return current
+      const next = [...current]
+      ;[next[from], next[to]] = [next[to], next[from]]
+      return next
+    })
+  }
+  function handleDragOver(event: React.DragEvent<HTMLElement>, key: string) {
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    if (dragKey !== key) setDragOverKey(key)
+  }
+  function handleDrop(event: React.DragEvent<HTMLElement>, key: string) {
+    event.preventDefault()
+    moveTarget(key)
+    stopAutoScroll()
+    setDragKey('')
+    setDragOverKey('')
+  }
   return <div className="compare-backdrop" role="dialog" aria-modal="true" aria-label="Compare structures">
     <section className="compare-modal">
       <header className="compare-modal-header"><div><span className="eyebrow blue-text">STRUCTURE COMPARISON</span><h2>Compare structures</h2><p>{targets.length} selected targets · Pocket {targets[0]?.pocket ?? '—'} highlighted</p></div><button type="button" className="detail-drawer-close" onClick={onClose} aria-label="Close comparison"><Icon name="close" size={20}/></button></header>
-      <div className="compare-viewport">
-        <div className="compare-grid">{visibleTargets.map(target => <CompareStructure key={`${target.name}-${target.code}`} target={target} onLoaded={markLoaded}/>)}</div>
+      <div className="compare-viewport" ref={viewportRef} onDragOver={handleViewportDragOver}>
+        <div className="compare-grid">{visibleTargets.map(target => { const key = `${target.name}-${target.code}`; return <CompareStructure key={key} target={target} onLoaded={markLoaded} isDragOver={dragOverKey === key} onDragStart={setDragKey} onDragOver={handleDragOver} onDrop={handleDrop} onDragEnd={() => { stopAutoScroll(); setDragKey(''); setDragOverKey('') }}/> })}</div>
       </div>
       {!isComplete && <div className="compare-loading-overlay"><div className="compare-loading-card"><span className="eyebrow blue-text">PREPARING STRUCTURES</span><strong>{loadedCount} / {targets.length}</strong><p>Visualizers are loading one at a time.</p><div className="compare-progress-track"><i style={{ width: `${targets.length ? loadedCount / targets.length * 100 : 0}%` }}/></div><small>{targets[loadedCount]?.name ?? 'Finalizing comparison'} loading</small></div></div>}
       <footer className="compare-modal-footer"><span>{isComplete ? 'Scroll horizontally to compare all selected structures' : `${loadedCount} / ${targets.length} structures loaded`}</span><button type="button" onClick={onClose}>Close</button></footer>
