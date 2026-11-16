@@ -3,7 +3,19 @@ import { DockingVisualizer } from './visualizers/docking/DockingVisualizer'
 
 type IconName = 'grid' | 'flask' | 'chart' | 'settings' | 'search' | 'bell' | 'chevron' | 'close' | 'check' | 'sliders' | 'layers' | 'download' | 'external' | 'plus' | 'info'
 
-const demoSource = { name: 'result_best_pose.pdb', url: '/demo/result_best_pose.pdb' }
+const structureSources: Record<string, { name: string; url: string }> = {
+  EGFR: { name: 'egfr_1m17.pdbqt', url: '/structures/egfr_1m17.pdbqt' },
+  ALK: { name: 'alk_2xp2.pdbqt', url: '/structures/alk_2xp2.pdbqt' },
+  VEGFR2: { name: 'vegfr2_3vhe.pdbqt', url: '/structures/vegfr2_3vhe.pdbqt' },
+  PDGFRB: { name: 'pdgfrb_3mjg.pdbqt', url: '/structures/pdgfrb_3mjg.pdbqt' },
+  Src: { name: 'src_2src.pdbqt', url: '/structures/src_2src.pdbqt' },
+  Abl1: { name: 'abl1_2hyy.pdbqt', url: '/structures/abl1_2hyy.pdbqt' },
+  MET: { name: 'met_3vw8.pdbqt', url: '/structures/met_3vw8.pdbqt' },
+  RET: { name: 'ret_6nja.pdbqt', url: '/structures/ret_6nja.pdbqt' },
+  FGFR1: { name: 'fgfr1_3ky2.pdbqt', url: '/structures/fgfr1_3ky2.pdbqt' },
+  KIT: { name: 'kit_8s14.pdbqt', url: '/structures/kit_8s14.pdbqt' },
+}
+const fallbackStructureSource = structureSources.EGFR
 
 function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
@@ -116,11 +128,11 @@ function Molecule({ color = '#20a9ed', small = false }: { color?: string; small?
   return <svg className={small ? 'molecule molecule-small' : 'molecule'} viewBox="0 0 170 88" aria-label="compound structure"><g stroke={color} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" fill="none"><path d="M26 48 45 22l34 3 17 29-19 25-35-4Z"/><path d="m79 25 30-14 25 19-13 30-25-6"/><path d="m45 22 4-15m30 18 13 18m-43 7 31 9m23-41 19 12m-8 24 18 14"/></g><g fill={color} stroke="#fff" strokeWidth="2"><circle cx="26" cy="48" r="6"/><circle cx="45" cy="22" r="6"/><circle cx="79" cy="25" r="6"/><circle cx="96" cy="54" r="6"/><circle cx="77" cy="79" r="6"/><circle cx="42" cy="75" r="6"/><circle cx="109" cy="11" r="6"/><circle cx="134" cy="30" r="6"/><circle cx="121" cy="60" r="6"/></g><g fill="#ff5364"><circle cx="49" cy="7" r="4"/><circle cx="143" cy="44" r="4"/></g></svg>
 }
 
-const ProteinScene = memo(function ProteinScene({ pocket, onLoaded }: { pocket: string; onLoaded?: () => void }) {
+const ProteinScene = memo(function ProteinScene({ protein = 'EGFR', pocket, onLoaded }: { protein?: string; pocket: string; onLoaded?: () => void }) {
   const [error, setError] = useState('')
   const handleLoaded = useCallback(() => { setError(''); onLoaded?.() }, [onLoaded])
   const onError = useCallback((message: string) => setError(message), [])
-  const viewer = <DockingVisualizer source={demoSource} activePocket={pocket} onLoaded={handleLoaded} onError={onError} />
+  const viewer = <DockingVisualizer source={structureSources[protein] ?? fallbackStructureSource} activePocket={pocket} onLoaded={handleLoaded} onError={onError} />
   return <div className="molstar-stage">{viewer}{error && <div className="molstar-error">Mol*를 초기화하지 못했습니다: {error}</div>}</div>
 })
 
@@ -128,7 +140,7 @@ type CompareTarget = { name: string; code: string; pocket: string }
 const CompareStructure = memo(function CompareStructure({ target, onLoaded, isDragOver, onDragStart, onDragOver, onDrop, onDragEnd }: { target: CompareTarget; onLoaded: (key: string) => void; isDragOver: boolean; onDragStart: (key: string) => void; onDragOver: (event: React.DragEvent<HTMLElement>, key: string) => void; onDrop: (event: React.DragEvent<HTMLElement>, key: string) => void; onDragEnd: () => void }) {
   const key = `${target.name}-${target.code}`
   const handleLoaded = useCallback(() => onLoaded(key), [key, onLoaded])
-  return <article className={cx('compare-card', isDragOver && 'is-drag-over')} onDragOver={event => onDragOver(event, key)} onDrop={event => onDrop(event, key)}><div className="compare-card-header" draggable title="Drag to reposition" onDragStart={event => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', key); onDragStart(key) }} onDragEnd={onDragEnd}><div><strong>{target.name}</strong><small>{target.code}</small></div><span>Pocket {target.pocket}</span></div><div className="compare-card-scene"><ProteinScene pocket={target.pocket} onLoaded={handleLoaded}/></div></article>
+  return <article className={cx('compare-card', isDragOver && 'is-drag-over')} onDragOver={event => onDragOver(event, key)} onDrop={event => onDrop(event, key)}><div className="compare-card-header" draggable title="Drag to reposition" onDragStart={event => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', key); onDragStart(key) }} onDragEnd={onDragEnd}><div><strong>{target.name}</strong><small>{target.code}</small></div><span>Pocket {target.pocket}</span></div><div className="compare-card-scene"><ProteinScene protein={target.name} pocket={target.pocket} onLoaded={handleLoaded}/></div></article>
 })
 
 function CompareModal({ targets, onClose }: { targets: CompareTarget[]; onClose: () => void }) {
@@ -368,7 +380,7 @@ function App() {
         <div className="explorer-grid explorer-grid-layout">
           <div className="scene-column">
             <div className="scene-toolbar"><span className="scene-status">{hasExplorerSelection ? <><i/>2 structures overlaid</> : 'Awaiting selection'}</span><div><button disabled={!hasExplorerSelection}><Icon name="layers" size={16}/>Surface</button><button disabled={!hasExplorerSelection}><Icon name="sliders" size={16}/>View</button></div></div>
-            <div className="scene-frame">{hasExplorerSelection ? <><ProteinScene pocket={activePocket}/><div className="scene-caption">Independent structures overlaid for comparison</div></> : <div className="explorer-empty-state"><Icon name="info" size={18}/><span>Select a compound or target from the heatmap to load the structure view.</span></div>}</div>
+            <div className="scene-frame">{hasExplorerSelection ? <><ProteinScene protein={activeKinase} pocket={activePocket}/><div className="scene-caption">{activeKinase} structure · Pocket {activePocket}</div></> : <div className="explorer-empty-state"><Icon name="info" size={18}/><span>Select a compound or target from the heatmap to load the structure view.</span></div>}</div>
           </div>
 
         </div>
