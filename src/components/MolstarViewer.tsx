@@ -13,7 +13,7 @@ import { StructureElement } from 'molstar/lib/mol-model/structure.js'
 import type { Structure } from 'molstar/lib/mol-model/structure.js'
 import type { Expression } from 'molstar/lib/mol-script/language/expression.js'
 import { Vec3, Vec4 } from 'molstar/lib/mol-math/linear-algebra.js'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { inspectPdb } from '../data/demoData'
 import type { StructureInfo, StructureSource, ViewerState } from '../data/demoData'
 export interface ViewerHandle { setVisible: (key: keyof ViewerState, visible: boolean) => void }
@@ -82,7 +82,7 @@ function pocketCutaway(atoms: Atom[], pockets: PocketSpec[]) {
   const dir = Vec3.normalize(Vec3(), Vec3.sub(Vec3(), anchor, protein))
   if (Vec3.magnitude(dir) === 0) return []
   const targets = members.length ? members.map(atom => atom.p) : [anchor]
-  return occludingResidues(atoms, dir, targets, Math.max(5, (pocket.radius ?? 6) * .9))
+  return occludingResidues(atoms, dir, targets, Math.max(10, (pocket.radius ?? 6) * 1.5))
 }
 
 function showcaseLayers(data: Structure, pockets: PocketSpec[]) {
@@ -154,8 +154,8 @@ function showcaseCamera(atoms: Atom[]) {
   for (const a of ligAtoms) for (const b of ligAtoms) { const d = Vec3.distance(a.p, b.p); if (d > longest) { longest = d; axis = Vec3.normalize(Vec3(), Vec3.sub(Vec3(), b.p, a.p)) } }
   if (longest > 0) { const side = Vec3.normalize(Vec3(), Vec3.scaleAndAdd(Vec3(), dir, axis, -Vec3.dot(dir, axis))); Vec3.normalize(dir, Vec3.add(dir, Vec3.scale(dir, dir, .45), Vec3.scale(side, side, .55))) }
   const up = Vec3.normalize(Vec3(), Vec3.sub(Vec3(), Vec3.create(0, 1, 0), Vec3.scale(Vec3(), dir, dir[1])))
-  const right = Vec3.cross(Vec3(), up, dir)
-  const target = Vec3.scaleAndAdd(Vec3(), Vec3.scaleAndAdd(Vec3(), lig, right, 6), up, -1)
+  // Keep the orbit center at the whole protein, even when the initial view is oriented toward a ligand.
+  const target = protein
   return { dir, snapshot: { target, position: Vec3.scaleAndAdd(Vec3(), target, dir, 36), up } }
 }
 
@@ -169,7 +169,8 @@ function focusCameraOnPocket(plugin: PluginUIContext, atoms: Atom[], anchor: Sce
     return
   }
   const current = camera.getSnapshot()
-  const distance = Math.max(22, Math.min(34, Vec3.distance(current.position, current.target) * .68))
+  // Keep the current zoom while reframing the view toward the selected pocket.
+  const distance = Math.max(1, Vec3.distance(current.position, current.target))
   const position = Vec3.scaleAndAdd(Vec3(), anchor.at, outward, distance)
   const forward = Vec3.normalize(Vec3(), Vec3.sub(Vec3(), anchor.at, position))
   const right = Vec3.normalize(Vec3(), Vec3.cross(Vec3(), forward, current.up))
@@ -181,6 +182,7 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
   const host = useRef<HTMLDivElement>(null)
   const labels = useRef<Record<string, HTMLSpanElement | null>>({})
   const instance = useRef<PluginUIContext | null>(null)
+  const [showcaseReady, setShowcaseReady] = useState(0)
   const representations = useRef<Partial<Record<keyof ViewerState, string>>>({})
   const pocketsRef = useRef<PocketSpec[]>([])
   const showcase = useRef<{ plugin: PluginUIContext; data: Structure; overpaintRef: string; atoms: Atom[]; anchors: SceneAnchor[]; placeLabels: () => void } | null>(null)
@@ -256,7 +258,7 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
               const label = labels.current[key]
               if (!label) continue
               // lift the label above the pocket by its on-screen radius
-              const lift = radius / canvas3d.camera.getPixelSize(at) * scale + 10
+              const lift = Math.min(76, Math.max(18, radius / canvas3d.camera.getPixelSize(at) * scale + 10))
               canvas3d.camera.project(projected, at)
               const visible = projected[2] > 0 && projected[2] < 1, x = projected[0] * scale, y = (gl.drawingBufferHeight - projected[1]) * scale
               label.style.opacity = visible ? '' : '0'
@@ -264,6 +266,7 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
             }
           }
           showcase.current = { plugin, data: structure.data!, overpaintRef: showcaseResult.overpaintRef, atoms, anchors: currentAnchors, placeLabels }
+          setShowcaseReady(value => value + 1)
           plugin.canvas3d?.didDraw.subscribe(placeLabels)
           plugin.handleResize()
           plugin.managers.camera.reset()
@@ -312,7 +315,25 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
     if (state.anchors[0]) focusCameraOnPocket(state.plugin, state.atoms, state.anchors[0], 550)
     state.placeLabels()
     void updateShowcaseOverpaint(state.plugin, state.overpaintRef, state.data, visiblePockets)
-  }, [visiblePockets])
+  }, [visiblePockets, showcaseReady])
+  useEffect(() => {
+    const state = showcase.current
+    const canvas = state?.plugin.canvas3d?.webgl.gl.canvas as HTMLCanvasElement | undefined
+    if (!state || !canvas) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0) return
+      const camera = state.plugin.canvas3d?.camera
+      if (!camera) return
+      const protein = centroid(state.atoms.filter(atom => !atom.het))
+      const delta = Vec3.sub(Vec3(), protein, camera.target)
+      if (Vec3.magnitude(delta) < 1e-3) return
+      const position = Vec3.add(Vec3(), camera.position, delta)
+      // Preserve the current view direction/distance, but make subsequent trackball rotation use protein center.
+      camera.setState({ target: protein, position }, 0)
+    }
+    canvas.addEventListener('pointerdown', onPointerDown, true)
+    return () => canvas.removeEventListener('pointerdown', onPointerDown, true)
+  }, [showcaseReady])
   if (!pockets) return <div ref={host} className="absolute inset-0 overflow-hidden" />
   return <div className="absolute inset-0 overflow-hidden">
     <div ref={host} className="absolute inset-0" style={{ position: 'absolute', inset: 0, zIndex: 0, isolation: 'isolate' }} />
