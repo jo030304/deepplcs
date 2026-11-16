@@ -26,9 +26,16 @@ button { font: inherit; cursor: pointer; border: 0; } button:focus-visible { out
 .chip-add { padding: 8px; font-size: 13px; }
 .chip-add:disabled { color: #b5c1d2; cursor: default; opacity: .7; }
 .explorer-grid { grid-template-columns: minmax(0, 2.15fr) minmax(360px, .85fr); gap: 22px; padding: 18px 28px 25px; }
+.scene-toolbar-wrap { position: relative; z-index: 4; }
 .scene-toolbar { height: 35px; margin-bottom: 9px; }
 .scene-status { font-size: 12px; }
 .scene-toolbar button { padding: 7px 11px; border-radius: 7px; font-size: 12px; }
+.scene-view-menu { position: absolute; top: 42px; right: 0; width: min(300px, calc(100vw - 40px)); padding: 14px 15px 13px; border: 1px solid #d6e2f2; border-radius: 10px; background: #fff; box-shadow: 0 12px 28px #244a851f; }
+.scene-view-menu-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #263e76; font-size: 12px; }
+.scene-view-menu-heading output { min-width: 34px; padding: 3px 6px; color: #1f5bd5; border-radius: 5px; background: #edf4ff; font-size: 11px; font-weight: 800; text-align: center; }
+.scene-view-menu input[type='range'] { display: block; width: 100%; margin: 14px 0 7px; accent-color: #2865df; }
+.scene-view-menu-scale { display: flex; justify-content: space-between; gap: 10px; color: #8798b3; font-size: 9px; }
+.scene-view-menu p { margin: 10px 0 0; color: #7285a5; font-size: 10px; line-height: 1.45; }
 .scene-frame { height: clamp(365px, 34vw, 485px); border-radius: 11px; background: #eef4f8; box-shadow: inset 0 0 0 1px rgb(183 204 224 / 45%); }
 .scene-caption { left: 15px; bottom: 13px; padding: 8px 11px; font-size: 11px; }
 .results-title { margin: 24px 4px 11px; }

@@ -27,6 +27,7 @@ interface Props {
   /** Showcase rendering: glossy opaque surface with colored pockets and labels that follow the 3D scene. */
   pockets?: PocketSpec[]
   activePocket?: string
+  surfaceResolution?: number
 }
 const ligandPocketExpression = MS.struct.modifier.exceptBy({
   0: MS.struct.modifier.includeSurroundings({
@@ -102,7 +103,7 @@ function sceneAnchors(atoms: Atom[], pockets: PocketSpec[]): SceneAnchor[] {
 }
 
 // Showcase look: crisp porcelain surface (fine mesh, directional key light, tight occlusion, sharpening); no bloom or glow on the protein.
-async function buildShowcase(plugin: PluginUIContext, structure: Awaited<ReturnType<PluginUIContext['builders']['structure']['createStructure']>>, polymer: NonNullable<Awaited<ReturnType<PluginUIContext['builders']['structure']['tryCreateComponentStatic']>>>, ligand: Awaited<ReturnType<PluginUIContext['builders']['structure']['tryCreateComponentStatic']>>, pockets: PocketSpec[], cut: number[]) {
+async function buildShowcase(plugin: PluginUIContext, structure: Awaited<ReturnType<PluginUIContext['builders']['structure']['createStructure']>>, polymer: NonNullable<Awaited<ReturnType<PluginUIContext['builders']['structure']['tryCreateComponentStatic']>>>, ligand: Awaited<ReturnType<PluginUIContext['builders']['structure']['tryCreateComponentStatic']>>, pockets: PocketSpec[], cut: number[], surfaceResolution: number) {
   plugin.canvas3d?.setProps({
     // key light from the upper left plus a weak fill keeps strong form contrast without crushing the shadows
     // Surround the model with soft fill lights so the glossy response is not
@@ -124,7 +125,7 @@ async function buildShowcase(plugin: PluginUIContext, structure: Awaited<ReturnT
   }), 'showcase-shell', { label: 'Cutaway surface' }) ?? polymer : polymer
   // Use the same glossy surface material for the protein and pocket overpaint;
   // color should be the visual distinction, not a different finish.
-  const surface = await plugin.builders.structure.representation.addRepresentation(shell, { type: 'molecular-surface', typeParams: { quality: 'custom', resolution: .18, probeRadius: 1.1, ignoreHydrogens: true, material: { metalness: .04, roughness: .12, bumpiness: 0 } }, color: 'uniform', colorParams: { value: proteinSurfaceColor } })
+  const surface = await plugin.builders.structure.representation.addRepresentation(shell, { type: 'molecular-surface', typeParams: { quality: 'custom', resolution: surfaceResolution, probeRadius: 1.1, ignoreHydrogens: true, material: { metalness: .04, roughness: .12, bumpiness: 0 } }, color: 'uniform', colorParams: { value: proteinSurfaceColor } })
   const data = structure.data!
   const update = plugin.build()
   const proteinBundle = StructureElement.Bundle.fromExpression(data, StructureSelectionQueries.polymer.expression as Expression)
@@ -178,14 +179,20 @@ function focusCameraOnPocket(plugin: PluginUIContext, atoms: Atom[], anchor: Sce
   camera.setState({ target: anchor.at, position, up }, durationMs)
 }
 
-export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarViewer({ source, onLoaded, onError, surfaceInitiallyVisible = false, pockets, activePocket }, ref) {
+export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarViewer({ source, onLoaded, onError, surfaceInitiallyVisible = false, pockets, activePocket, surfaceResolution = .7 }, ref) {
   const host = useRef<HTMLDivElement>(null)
   const labels = useRef<Record<string, HTMLSpanElement | null>>({})
   const instance = useRef<PluginUIContext | null>(null)
   const [showcaseReady, setShowcaseReady] = useState(0)
+  const [pluginReady, setPluginReady] = useState<PluginUIContext | null>(null)
   const representations = useRef<Partial<Record<keyof ViewerState, string>>>({})
   const pocketsRef = useRef<PocketSpec[]>([])
+  const drawSubscription = useRef<{ unsubscribe: () => void } | null>(null)
   const showcase = useRef<{ plugin: PluginUIContext; data: Structure; overpaintRef: string; atoms: Atom[]; anchors: SceneAnchor[]; placeLabels: () => void } | null>(null)
+  const onLoadedRef = useRef(onLoaded)
+  const onErrorRef = useRef(onError)
+  onLoadedRef.current = onLoaded
+  onErrorRef.current = onError
   const visiblePockets = useMemo(() => activePocket ? (pockets ?? []).filter(pocket => pocket.key === activePocket) : [], [pockets, activePocket])
   pocketsRef.current = visiblePockets
   useImperativeHandle(ref, () => ({
@@ -196,18 +203,10 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
   }), [])
   useEffect(() => {
     const parent = host.current!
-    const abort = new AbortController()
+    let cancelled = false
     let plugin: PluginUIContext | null = null
-    let cancelled = false, settled = false, disposed = false
-    const dispose = () => {
-      if (!disposed) {
-        disposed = true
-
-        plugin?.dispose()
-      }
-    }
     const resize = new ResizeObserver(() => { plugin?.handleResize() })
-    async function load() {
+    async function init() {
       try {
         plugin = await createPluginUI({
           target: parent,
@@ -219,9 +218,42 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
             components: { remoteState: 'none', hideTaskOverlay: true },
           },
         })
-        if (cancelled) return
+        if (cancelled) { plugin.dispose(); return }
         plugin.canvas3d?.setProps({ renderer: { backgroundColor: Color(0xdbe7f0) }, camera: { helper: { axes: { name: 'off', params: {} } } } })
         resize.observe(parent)
+        instance.current = plugin
+        setPluginReady(plugin)
+      } catch (error) {
+        if (!cancelled) onErrorRef.current(error instanceof Error ? error.stack ?? error.message : 'Mol*를 초기화하지 못했습니다.')
+      }
+    }
+    void init()
+    return () => {
+      cancelled = true
+      resize.disconnect()
+      drawSubscription.current?.unsubscribe()
+      drawSubscription.current = null
+      instance.current = null
+      representations.current = {}
+      showcase.current = null
+      setPluginReady(null)
+      plugin?.dispose()
+    }
+  }, [])
+  useEffect(() => {
+    if (!pluginReady) return
+    const currentPlugin = pluginReady as PluginUIContext
+    const abort = new AbortController()
+    let cancelled = false
+    async function load() {
+      try {
+        drawSubscription.current?.unsubscribe()
+        drawSubscription.current = null
+        instance.current = currentPlugin
+        representations.current = {}
+        showcase.current = null
+        await currentPlugin.clear()
+        if (cancelled) return
         let text = source.text
         if (text === undefined) {
           const response = await fetch(source.url!, { signal: abort.signal })
@@ -231,33 +263,30 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
         text = normalizeAutodockTypes(text)
         const info = inspectPdb(text)
         if (cancelled) return
-        const data = await plugin.builders.data.rawData({ data: text, label: source.name })
-        const trajectory = await plugin.builders.structure.parseTrajectory(data, 'pdb')
-        const model = await plugin.builders.structure.createModel(trajectory)
-        const structure = await plugin.builders.structure.createStructure(model)
-        const polymer = await plugin.builders.structure.tryCreateComponentStatic(structure, 'polymer')
-        const ligand = await plugin.builders.structure.tryCreateComponentStatic(structure, 'ligand')
+        const data = await currentPlugin.builders.data.rawData({ data: text, label: source.name })
+        const trajectory = await currentPlugin.builders.structure.parseTrajectory(data, 'pdb')
+        const model = await currentPlugin.builders.structure.createModel(trajectory)
+        const structure = await currentPlugin.builders.structure.createStructure(model)
+        const polymer = await currentPlugin.builders.structure.tryCreateComponentStatic(structure, 'polymer')
+        const ligand = await currentPlugin.builders.structure.tryCreateComponentStatic(structure, 'ligand')
         if (pocketsRef.current && polymer) {
           const atoms = readAtoms(text), view = showcaseCamera(atoms), currentPockets = pocketsRef.current
           const currentAnchors = sceneAnchors(atoms, currentPockets)
           const cut = ligand
             ? occludingResidues(atoms, view.dir, atoms.filter(atom => atom.het).map(atom => atom.p), 4.2)
             : pocketCutaway(atoms, currentPockets)
-          const showcaseResult = await buildShowcase(plugin, structure, polymer, ligand, currentPockets, cut)
+          const showcaseResult = await buildShowcase(currentPlugin, structure, polymer, ligand, currentPockets, cut, surfaceResolution)
           if (cancelled) return
-          instance.current = plugin
           const projected = Vec4()
           const placeLabels = () => {
-            const canvas3d = plugin?.canvas3d
+            const canvas3d = currentPlugin.canvas3d
             if (!canvas3d) return
-            // project() returns drawing-buffer pixels with a bottom-left origin
             const gl = canvas3d.webgl.gl, canvas = gl.canvas as HTMLCanvasElement
             if (!gl.drawingBufferWidth) return
             const scale = canvas.clientWidth / gl.drawingBufferWidth
             for (const { key, at, radius } of showcase.current?.anchors ?? []) {
               const label = labels.current[key]
               if (!label) continue
-              // lift the label above the pocket by its on-screen radius
               const lift = Math.min(76, Math.max(18, radius / canvas3d.camera.getPixelSize(at) * scale + 10))
               canvas3d.camera.project(projected, at)
               const visible = projected[2] > 0 && projected[2] < 1, x = projected[0] * scale, y = (gl.drawingBufferHeight - projected[1]) * scale
@@ -265,49 +294,40 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
               label.style.transform = `translate(${x}px, ${Math.max(label.offsetHeight + 8, y - lift)}px) translate(-50%, -100%)`
             }
           }
-          showcase.current = { plugin, data: structure.data!, overpaintRef: showcaseResult.overpaintRef, atoms, anchors: currentAnchors, placeLabels }
+          showcase.current = { plugin: currentPlugin, data: structure.data!, overpaintRef: showcaseResult.overpaintRef, atoms, anchors: currentAnchors, placeLabels }
           setShowcaseReady(value => value + 1)
-          plugin.canvas3d?.didDraw.subscribe(placeLabels)
-          plugin.handleResize()
-          plugin.managers.camera.reset()
-          plugin.managers.camera.setSnapshot(view.snapshot, 0)
-          if (currentAnchors[0]) focusCameraOnPocket(plugin, atoms, currentAnchors[0], 550)
-          onLoaded(info, !!ligand)
+          drawSubscription.current = currentPlugin.canvas3d?.didDraw.subscribe(placeLabels) ?? null
+          currentPlugin.handleResize()
+          currentPlugin.managers.camera.reset()
+          currentPlugin.managers.camera.setSnapshot(view.snapshot, 0)
+          if (currentAnchors[0]) focusCameraOnPocket(currentPlugin, atoms, currentAnchors[0], 550)
+          onLoadedRef.current(info, !!ligand)
           return
         }
-        const pocket = ligand ? await plugin.builders.structure.tryCreateComponentFromExpression(structure, ligandPocketExpression, 'ligand-pocket', { label: 'Pocket A residues' }) : undefined
+        const pocket = ligand ? await currentPlugin.builders.structure.tryCreateComponentFromExpression(structure, ligandPocketExpression, 'ligand-pocket', { label: 'Pocket A residues' }) : undefined
         const ids: Partial<Record<keyof ViewerState, string>> = {}
         if (polymer) {
-          ids.cartoon = (await plugin.builders.structure.representation.addRepresentation(polymer, { type: 'cartoon', color: 'uniform', colorParams: { value: Color(0x7d9aa4) } })).ref
-          ids.surface = (await plugin.builders.structure.representation.addRepresentation(polymer, { type: 'molecular-surface', typeParams: { alpha: .58, ignoreHydrogens: true, quality: 'custom', resolution: .45, doubleSided: true }, color: 'uniform', colorParams: { value: Color(0xc6c9cd) } }, { initialState: { isHidden: !surfaceInitiallyVisible } })).ref
+          ids.cartoon = (await currentPlugin.builders.structure.representation.addRepresentation(polymer, { type: 'cartoon', color: 'uniform', colorParams: { value: Color(0x7d9aa4) } })).ref
+          ids.surface = (await currentPlugin.builders.structure.representation.addRepresentation(polymer, { type: 'molecular-surface', typeParams: { alpha: .58, ignoreHydrogens: true, quality: 'custom', resolution: .45, doubleSided: true }, color: 'uniform', colorParams: { value: Color(0xc6c9cd) } }, { initialState: { isHidden: !surfaceInitiallyVisible } })).ref
         }
-        if (pocket) await plugin.builders.structure.representation.addRepresentation(pocket, { type: 'molecular-surface', typeParams: { alpha: .9, quality: 'custom', resolution: .2, doubleSided: true }, color: 'uniform', colorParams: { value: Color(0x08bfe8) } })
-        if (ligand) ids.ligand = (await plugin.builders.structure.representation.addRepresentation(ligand, { type: 'ball-and-stick', typeParams: { sizeFactor: .34 }, color: 'element-symbol' })).ref
+        if (pocket) await currentPlugin.builders.structure.representation.addRepresentation(pocket, { type: 'molecular-surface', typeParams: { alpha: .9, quality: 'custom', resolution: .2, doubleSided: true }, color: 'uniform', colorParams: { value: Color(0x08bfe8) } })
+        if (ligand) ids.ligand = (await currentPlugin.builders.structure.representation.addRepresentation(ligand, { type: 'ball-and-stick', typeParams: { sizeFactor: .34 }, color: 'element-symbol' })).ref
         if (cancelled) return
-        instance.current = plugin
         representations.current = ids
-        plugin.handleResize()
-        plugin.managers.camera.reset()
-        plugin.canvas3d?.requestCameraReset({ durationMs: 0 })
-        const camera = plugin.canvas3d?.camera
+        currentPlugin.handleResize()
+        currentPlugin.managers.camera.reset()
+        currentPlugin.canvas3d?.requestCameraReset({ durationMs: 0 })
+        const camera = currentPlugin.canvas3d?.camera
         if (camera) camera.setState({ radius: camera.state.radius * 0.78 }, 0)
-        onLoaded(info, !!ids.ligand)
+        onLoadedRef.current(info, !!ids.ligand)
       } catch (error) {
-        if (!cancelled) onError(error instanceof Error ? error.stack ?? error.message : '구조를 불러오지 못했습니다.')
-      } finally { settled = true; if (cancelled) dispose() }
+        if (!cancelled && error instanceof DOMException && error.name === 'AbortError') return
+        if (!cancelled) onErrorRef.current(error instanceof Error ? error.stack ?? error.message : '구조를 불러오지 못했습니다.')
+      }
     }
     void load()
-    return () => {
-      cancelled = true
-      abort.abort()
-      resize.disconnect()
-      instance.current = null
-      representations.current = {}
-      showcase.current = null
-      // In-flight Mol* tasks finish before disposing their context, including StrictMode remounts.
-      if (settled) dispose()
-    }
-  }, [source, onLoaded, onError, surfaceInitiallyVisible])
+    return () => { cancelled = true; abort.abort() }
+  }, [pluginReady, source, surfaceInitiallyVisible, surfaceResolution])
   useEffect(() => {
     const state = showcase.current
     if (!state) return

@@ -8,6 +8,7 @@ export interface DockingVisualizerProps {
   activePocket: string
   onLoaded: (info: StructureInfo, hasLigand: boolean) => void
   onError: (message: string) => void
+  surfaceResolution?: number
 }
 
 const pocketStyles = [
@@ -43,7 +44,7 @@ function regionsForProtein(protein = 'EGFR'): PocketSpec[] {
   return pocketStyles.map((style, index) => ({ ...style, residues: [anchors[index]!] }))
 }
 
-export function DockingVisualizer({ source, protein = 'EGFR', activePocket, onLoaded, onError }: DockingVisualizerProps) {
+export function DockingVisualizer({ source, protein = 'EGFR', activePocket, onLoaded, onError, surfaceResolution = .7 }: DockingVisualizerProps) {
   const regions = useMemo(() => regionsForProtein(protein), [protein])
-  return <MolstarViewer source={source} onLoaded={onLoaded} onError={onError} pockets={regions} activePocket={activePocket} />
+  return <MolstarViewer source={source} onLoaded={onLoaded} onError={onError} pockets={regions} activePocket={activePocket} surfaceResolution={surfaceResolution} />
 }
