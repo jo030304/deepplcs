@@ -13,15 +13,15 @@ Open http://localhost:5173/. Validate with `npm run build` and `npm run lint`.
 
 ## Structures
 
-The workspace starts empty. Use Open PDB to choose a local structure. The selected file
+The workspace starts empty. Use Open PDB to choose a local structure. The selected PDB or PDBQT file
 replaces the current structure. Local files are read
 in the browser, not uploaded.
 The viewer displays the first PDB model. Cartoon and Surface control polymer geometry;
 Ligand controls Mol*'s ligand selection (not all hetero atoms, such as water or ions).
 Download PDB saves the loaded source.
 
-Use a complex PDB from a docking run to view protein and ligand together. The viewer
-reads the uploaded PDB directly, so the docking result should contain protein ATOM
+Use a complex PDB/PDBQT from a docking run to view protein and ligand together. The viewer
+reads the uploaded PDB/PDBQT directly, so the docking result should contain protein ATOM
 records and ligand HETATM records when ligand display is needed. No backend endpoint
 is required for this test visualizer.
 

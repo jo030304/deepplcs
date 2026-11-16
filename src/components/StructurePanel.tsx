@@ -8,12 +8,12 @@ export function StructurePanel({ source, busy, onOpenPdb }: Props) {
       {source
         ? <div className="flex items-start gap-3.5 rounded-xl border border-accent/25 bg-accent/[.06] p-4">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent"><FileIcon width={20} height={20}/></div>
-            <div className="min-w-0"><p className="truncate text-xl font-semibold text-ink" title={source.name}>{source.name}</p><p className="mt-1 text-lg text-ink-3">PDB · Local file</p></div>
+            <div className="min-w-0"><p className="truncate text-xl font-semibold text-ink" title={source.name}>{source.name}</p><p className="mt-1 text-lg text-ink-3">PDB/PDBQT · Local file</p></div>
           </div>
         : <button type="button" onClick={onOpenPdb} disabled={busy} className="group flex w-full flex-col items-center gap-2.5 rounded-xl border border-dashed border-line-strong px-4 py-7 text-center hover:border-accent/50 hover:bg-accent/[.04]">
             <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-raised text-ink-3 group-hover:text-accent"><UploadIcon width={20} height={20}/></span>
             <span className="text-xl font-medium text-ink-2">No structure yet</span>
-            <span className="text-lg leading-8 text-ink-3">타깃 또는 도킹 결과 PDB를<br/>선택하세요</span>
+            <span className="text-lg leading-8 text-ink-3">타깃 또는 도킹 결과 PDB/PDBQT를<br/>선택하세요</span>
           </button>}
       {source && <button className="btn btn-ghost mt-3 w-full" disabled={busy} onClick={onOpenPdb}><UploadIcon/>다른 PDB 열기</button>}
     </section>

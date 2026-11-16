@@ -51,7 +51,7 @@ function App() {
   function beginLoad() { setStatus('loading'); setError(''); setFileError(''); setInfo(null); setView(initialView); setAvailable({ ligand: false }) }
   async function openPdb(file: File) {
     try {
-      if (file.size > 50 * 1024 * 1024) throw new Error('데모에서는 50 MB 이하 PDB를 사용해 주세요.')
+      if (file.size > 50 * 1024 * 1024) throw new Error('데모에서는 50 MB 이하 PDB/PDBQT를 사용해 주세요.')
       const text = await file.text(); inspectPdb(text)
       beginLoad(); setSource({ name: file.name, text })
     } catch (e) { setFileError(e instanceof Error ? e.message : '파일을 읽을 수 없습니다.') }
@@ -78,7 +78,7 @@ function App() {
         <button className="btn btn-primary" disabled={busy} onClick={requestPdb}><UploadIcon width={18} height={18}/>Open PDB</button>
       </div>
     </header>
-    <input ref={pdbInput} type="file" accept=".pdb,.ent" className="hidden" aria-label="PDB 파일 선택" onChange={e => { const file = e.target.files?.[0]; if (file) void openPdb(file); e.target.value = '' }}/>
+    <input ref={pdbInput} type="file" accept=".pdb,.ent,.pdbqt" className="hidden" aria-label="PDB 또는 PDBQT 파일 선택" onChange={e => { const file = e.target.files?.[0]; if (file) void openPdb(file); e.target.value = '' }}/>
     <main className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[var(--left)_minmax(0,1fr)] xl:grid-cols-[var(--left)_minmax(0,1fr)_var(--right)]" style={{ '--left': `${widths.left}px`, '--right': `${widths.right}px` } as CSSProperties}>
       <div className="relative order-2 border-t border-line lg:order-none lg:flex lg:min-h-0 lg:flex-col lg:border-t-0"><StructurePanel source={source} busy={busy} onOpenPdb={requestPdb}/><Splitter side="left" className="hidden lg:block" width={widths.left} min={PANEL.left.min} max={maxWidth('left')} onChange={w => resize('left', w)} onReset={() => resize('left', PANEL.left.initial)}/></div>
       <section aria-label="분자 구조 뷰어"
@@ -91,10 +91,10 @@ function App() {
           <div className="grid-bg pointer-events-none absolute inset-0"/>
           {status === 'idle' ? <div className="relative flex w-full max-w-xl flex-col items-center rounded-3xl border border-dashed border-line-strong bg-chrome/60 px-12 py-14 text-center backdrop-blur-sm">
               <div className="mb-7 flex h-20 w-20 items-center justify-center rounded-3xl bg-accent/10 text-accent ring-1 ring-accent/25"><LogoMark width={40} height={40}/></div>
-              <p className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">PDB 구조를 불러오세요</p>
+              <p className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">PDB/PDBQT 구조를 불러오세요</p>
               <p className="mt-4 text-lg leading-8 text-ink-3 sm:text-xl">파일을 이곳에 끌어다 놓거나 버튼을 눌러 선택하면<br className="hidden sm:block"/>Mol* 3D 뷰어에 바로 표시됩니다.</p>
               <button className="btn btn-primary mt-8" onClick={requestPdb}><UploadIcon width={18} height={18}/>PDB 파일 선택</button>
-              <p className="mt-5 text-base text-ink-3">.pdb · .ent &nbsp;·&nbsp; 최대 50 MB</p>
+              <p className="mt-5 text-base text-ink-3">.pdb · .ent · .pdbqt &nbsp;·&nbsp; 최대 50 MB</p>
             </div>
           : status === 'loading' ? <div className="relative flex flex-col items-center gap-4 text-center"><div className="h-10 w-10 animate-spin rounded-full border-2 border-line-strong border-t-accent"/><div><p className="text-lg font-medium text-ink">분자 구조를 준비하고 있습니다</p><p className="mt-1 text-base text-ink-3">좌표 해석 및 3D 표현 생성 중</p></div></div>
           : <div className="relative flex max-w-lg flex-col items-center gap-4 rounded-2xl border border-red-400/20 bg-red-950/20 px-10 py-9 text-center"><AlertIcon className="text-red-300" width={28} height={28}/><p className="text-base text-red-200">{error}</p><button className="btn btn-ghost mt-1" onClick={() => { if (source) { beginLoad(); setSource({ ...source }) } }}>다시 시도</button></div>}
