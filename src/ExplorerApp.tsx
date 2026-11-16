@@ -132,7 +132,7 @@ const ProteinScene = memo(function ProteinScene({ protein = 'EGFR', pocket, onLo
   const [error, setError] = useState('')
   const handleLoaded = useCallback(() => { setError(''); onLoaded?.() }, [onLoaded])
   const onError = useCallback((message: string) => setError(message), [])
-  const viewer = <DockingVisualizer source={structureSources[protein] ?? fallbackStructureSource} activePocket={pocket} onLoaded={handleLoaded} onError={onError} />
+  const viewer = <DockingVisualizer source={structureSources[protein] ?? fallbackStructureSource} protein={protein} activePocket={pocket} onLoaded={handleLoaded} onError={onError} />
   return <div className="molstar-stage">{viewer}{error && <div className="molstar-error">Mol*를 초기화하지 못했습니다: {error}</div>}</div>
 })
 
