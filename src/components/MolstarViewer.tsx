@@ -59,18 +59,30 @@ function readAtoms(text: string): Atom[] {
   return text.split(/\r?\n/).filter(line => /^(ATOM {2}|HETATM)/.test(line)).map(line => ({ het: line.startsWith('HETATM'), res: Number(line.slice(22, 26)), p: Vec3.create(Number(line.slice(30, 38)), Number(line.slice(38, 46)), Number(line.slice(46, 54))) }))
 }
 function centroid(atoms: Atom[]) { const c = Vec3(); for (const a of atoms) Vec3.add(c, c, a.p); return Vec3.scale(c, c, 1 / Math.max(1, atoms.length)) }
-// Residues sitting between the camera and any ligand atom; leaving them out of the surface opens the pocket like a cutaway.
-function occludingResidues(atoms: Atom[], dir: Vec3, clearance: number) {
-  const ligand = atoms.filter(a => a.het), cut = new Set<number>(), v = Vec3()
+// Residues sitting between the camera and the selected pocket/ligand; leaving them out of the surface opens the pocket like a cutaway.
+function occludingResidues(atoms: Atom[], dir: Vec3, targets: Vec3[], clearance: number) {
+  const cut = new Set<number>(), v = Vec3()
   for (const a of atoms) {
     if (a.het || cut.has(a.res)) continue
-    for (const l of ligand) {
-      Vec3.sub(v, a.p, l.p)
+    for (const target of targets) {
+      Vec3.sub(v, a.p, target)
       const t = Vec3.dot(v, dir)
       if (t > 1 && Vec3.squaredDistance(v, Vec3.scale(Vec3(), dir, t)) < clearance * clearance) { cut.add(a.res); break }
     }
   }
   return [...cut]
+}
+
+function pocketCutaway(atoms: Atom[], pockets: PocketSpec[]) {
+  const pocket = pockets[0]
+  if (!pocket) return []
+  const members = pocket.residues ? atoms.filter(a => !a.het && pocket.residues!.includes(a.res)) : []
+  const protein = centroid(atoms.filter(a => !a.het))
+  const anchor = centroid(members)
+  const dir = Vec3.normalize(Vec3(), Vec3.sub(Vec3(), anchor, protein))
+  if (Vec3.magnitude(dir) === 0) return []
+  const targets = members.length ? members.map(atom => atom.p) : [anchor]
+  return occludingResidues(atoms, dir, targets, Math.max(5, (pocket.radius ?? 6) * .9))
 }
 
 function showcaseLayers(data: Structure, pockets: PocketSpec[]) {
@@ -157,7 +169,7 @@ function focusCameraOnPocket(plugin: PluginUIContext, atoms: Atom[], anchor: Sce
     return
   }
   const current = camera.getSnapshot()
-  const distance = Math.max(30, Vec3.distance(current.position, current.target))
+  const distance = Math.max(22, Math.min(34, Vec3.distance(current.position, current.target) * .68))
   const position = Vec3.scaleAndAdd(Vec3(), anchor.at, outward, distance)
   const forward = Vec3.normalize(Vec3(), Vec3.sub(Vec3(), anchor.at, position))
   const right = Vec3.normalize(Vec3(), Vec3.cross(Vec3(), forward, current.up))
@@ -226,7 +238,10 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
         if (pocketsRef.current && polymer) {
           const atoms = readAtoms(text), view = showcaseCamera(atoms), currentPockets = pocketsRef.current
           const currentAnchors = sceneAnchors(atoms, currentPockets)
-          const showcaseResult = await buildShowcase(plugin, structure, polymer, ligand, currentPockets, ligand ? occludingResidues(atoms, view.dir, 4.2) : [])
+          const cut = ligand
+            ? occludingResidues(atoms, view.dir, atoms.filter(atom => atom.het).map(atom => atom.p), 4.2)
+            : pocketCutaway(atoms, currentPockets)
+          const showcaseResult = await buildShowcase(plugin, structure, polymer, ligand, currentPockets, cut)
           if (cancelled) return
           instance.current = plugin
           const projected = Vec4()
