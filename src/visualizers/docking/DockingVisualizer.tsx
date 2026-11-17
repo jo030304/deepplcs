@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { MolstarViewer, type PocketSpec } from '../../components/MolstarViewer'
+import { MolstarViewer, type PocketSpec, type ShowcaseStyle } from '../../components/MolstarViewer'
 import type { StructureInfo, StructureSource } from '../../data/demoData'
 
 export interface DockingVisualizerProps {
@@ -9,6 +9,7 @@ export interface DockingVisualizerProps {
   onLoaded: (info: StructureInfo, hasLigand: boolean) => void
   onError: (message: string) => void
   surfaceResolution?: number
+  showcaseStyle?: ShowcaseStyle
 }
 
 const pocketStyles = [
@@ -44,7 +45,7 @@ function regionsForProtein(protein = 'EGFR'): PocketSpec[] {
   return pocketStyles.map((style, index) => ({ ...style, residues: [anchors[index]!] }))
 }
 
-export function DockingVisualizer({ source, protein = 'EGFR', activePocket, onLoaded, onError, surfaceResolution = .7 }: DockingVisualizerProps) {
+export function DockingVisualizer({ source, protein = 'EGFR', activePocket, onLoaded, onError, surfaceResolution = .7, showcaseStyle = 'surface' }: DockingVisualizerProps) {
   const regions = useMemo(() => regionsForProtein(protein), [protein])
-  return <MolstarViewer source={source} onLoaded={onLoaded} onError={onError} pockets={regions} activePocket={activePocket} surfaceResolution={surfaceResolution} />
+  return <MolstarViewer source={source} onLoaded={onLoaded} onError={onError} pockets={regions} activePocket={activePocket} surfaceResolution={surfaceResolution} showcaseStyle={showcaseStyle} />
 }

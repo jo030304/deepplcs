@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DockingVisualizer } from './visualizers/docking/DockingVisualizer'
+import type { ShowcaseStyle } from './components/MolstarViewer'
 
 type IconName = 'grid' | 'flask' | 'chart' | 'settings' | 'search' | 'bell' | 'chevron' | 'close' | 'check' | 'sliders' | 'layers' | 'download' | 'external' | 'plus' | 'info'
 
@@ -128,16 +129,16 @@ function Molecule({ color = '#20a9ed', small = false }: { color?: string; small?
   return <svg className={small ? 'molecule molecule-small' : 'molecule'} viewBox="0 0 170 88" aria-label="compound structure"><g stroke={color} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" fill="none"><path d="M26 48 45 22l34 3 17 29-19 25-35-4Z"/><path d="m79 25 30-14 25 19-13 30-25-6"/><path d="m45 22 4-15m30 18 13 18m-43 7 31 9m23-41 19 12m-8 24 18 14"/></g><g fill={color} stroke="#fff" strokeWidth="2"><circle cx="26" cy="48" r="6"/><circle cx="45" cy="22" r="6"/><circle cx="79" cy="25" r="6"/><circle cx="96" cy="54" r="6"/><circle cx="77" cy="79" r="6"/><circle cx="42" cy="75" r="6"/><circle cx="109" cy="11" r="6"/><circle cx="134" cy="30" r="6"/><circle cx="121" cy="60" r="6"/></g><g fill="#ff5364"><circle cx="49" cy="7" r="4"/><circle cx="143" cy="44" r="4"/></g></svg>
 }
 
-const ProteinScene = memo(function ProteinScene({ protein = 'EGFR', pocket, surfaceResolution = .7, onLoaded }: { protein?: string; pocket: string; surfaceResolution?: number; onLoaded?: () => void }) {
+const ProteinScene = memo(function ProteinScene({ protein = 'EGFR', pocket, surfaceResolution = .7, showcaseStyle = 'surface', onLoaded }: { protein?: string; pocket: string; surfaceResolution?: number; showcaseStyle?: ShowcaseStyle; onLoaded?: () => void }) {
   const [error, setError] = useState('')
   const handleLoaded = useCallback(() => { setError(''); onLoaded?.() }, [onLoaded])
   const onError = useCallback((message: string) => setError(message), [])
-  const viewer = <DockingVisualizer source={structureSources[protein] ?? fallbackStructureSource} protein={protein} activePocket={pocket} surfaceResolution={surfaceResolution} onLoaded={handleLoaded} onError={onError} />
+  const viewer = <DockingVisualizer source={structureSources[protein] ?? fallbackStructureSource} protein={protein} activePocket={pocket} surfaceResolution={surfaceResolution} showcaseStyle={showcaseStyle} onLoaded={handleLoaded} onError={onError} />
   return <div className="molstar-stage">{viewer}{error && <div className="molstar-error">Mol*를 초기화하지 못했습니다: {error}</div>}</div>
 })
 
 type CompareTarget = { name: string; code: string; pocket: string }
-const CompareStructure = memo(function CompareStructure({ target, surfaceResolution, onLoaded, isDragging, isDragOver, onDragStart, onDragOver, onDrop, onDragEnd }: { target: CompareTarget; surfaceResolution: number; onLoaded: (key: string) => void; isDragging: boolean; isDragOver: boolean; onDragStart: (key: string) => void; onDragOver: (event: React.DragEvent<HTMLElement>, key: string) => void; onDrop: (event: React.DragEvent<HTMLElement>, key: string) => void; onDragEnd: () => void }) {
+const CompareStructure = memo(function CompareStructure({ target, surfaceResolution, showcaseStyle, onLoaded, isDragging, isDragOver, onDragStart, onDragOver, onDrop, onDragEnd }: { target: CompareTarget; surfaceResolution: number; showcaseStyle: ShowcaseStyle; onLoaded: (key: string) => void; isDragging: boolean; isDragOver: boolean; onDragStart: (key: string) => void; onDragOver: (event: React.DragEvent<HTMLElement>, key: string) => void; onDrop: (event: React.DragEvent<HTMLElement>, key: string) => void; onDragEnd: () => void }) {
   const key = `${target.name}-${target.code}`
   const handleLoaded = useCallback(() => onLoaded(key), [key, onLoaded])
   function handleDragStart(event: React.DragEvent<HTMLDivElement>) {
@@ -150,10 +151,10 @@ const CompareStructure = memo(function CompareStructure({ target, surfaceResolut
     event.dataTransfer.setData('text/plain', key)
     onDragStart(key)
   }
-  return <article data-compare-key={key} className={cx('compare-card', isDragging && 'is-dragging', isDragOver && 'is-drag-over')} onDragOver={event => onDragOver(event, key)} onDrop={event => onDrop(event, key)}><div className="compare-card-header" draggable title="Drag to reposition" onDragStart={handleDragStart} onDragEnd={onDragEnd}><div><strong>{target.name}</strong><small>{target.code}</small></div><span>Pocket {target.pocket}</span></div><div className="compare-card-scene"><ProteinScene protein={target.name} pocket={target.pocket} surfaceResolution={surfaceResolution} onLoaded={handleLoaded}/></div></article>
+  return <article data-compare-key={key} className={cx('compare-card', isDragging && 'is-dragging', isDragOver && 'is-drag-over')} onDragOver={event => onDragOver(event, key)} onDrop={event => onDrop(event, key)}><div className="compare-card-header" draggable title="Drag to reposition" onDragStart={handleDragStart} onDragEnd={onDragEnd}><div><strong>{target.name}</strong><small>{target.code}</small></div><span>Pocket {target.pocket}</span></div><div className="compare-card-scene"><ProteinScene protein={target.name} pocket={target.pocket} surfaceResolution={surfaceResolution} showcaseStyle={showcaseStyle} onLoaded={handleLoaded}/></div></article>
 })
 
-function CompareModal({ targets, surfaceResolution, onClose }: { targets: CompareTarget[]; surfaceResolution: number; onClose: () => void }) {
+function CompareModal({ targets, surfaceResolution, showcaseStyle, onClose }: { targets: CompareTarget[]; surfaceResolution: number; showcaseStyle: ShowcaseStyle; onClose: () => void }) {
   const [orderedTargets, setOrderedTargets] = useState(targets)
   const [loadedKeys, setLoadedKeys] = useState<string[]>([])
   const [dragKey, setDragKey] = useState('')
@@ -253,7 +254,7 @@ function CompareModal({ targets, surfaceResolution, onClose }: { targets: Compar
     <section className="compare-modal">
       <header className="compare-modal-header"><div><span className="eyebrow blue-text">STRUCTURE COMPARISON</span><h2>Compare structures</h2><p>{targets.length} selected targets · Each target's selected pocket highlighted</p></div><button type="button" className="detail-drawer-close" onClick={onClose} aria-label="Close comparison"><Icon name="close" size={20}/></button></header>
       <div className="compare-viewport" ref={viewportRef} onDragOver={handleViewportDragOver}>
-        <div className="compare-grid" ref={gridRef}>{visibleTargets.map(target => { const key = `${target.name}-${target.code}`; return <CompareStructure key={key} target={target} surfaceResolution={surfaceResolution} onLoaded={markLoaded} isDragging={dragKey === key} isDragOver={dragOverKey === key} onDragStart={setDragKey} onDragOver={handleDragOver} onDrop={handleDrop} onDragEnd={() => { stopAutoScroll(); setDragKey(''); setDragOverKey('') }}/> })}</div>
+        <div className="compare-grid" ref={gridRef}>{visibleTargets.map(target => { const key = `${target.name}-${target.code}`; return <CompareStructure key={key} target={target} surfaceResolution={surfaceResolution} showcaseStyle={showcaseStyle} onLoaded={markLoaded} isDragging={dragKey === key} isDragOver={dragOverKey === key} onDragStart={setDragKey} onDragOver={handleDragOver} onDrop={handleDrop} onDragEnd={() => { stopAutoScroll(); setDragKey(''); setDragOverKey('') }}/> })}</div>
       </div>
       {!isComplete && <div className="compare-loading-overlay"><div className="compare-loading-card"><span className="eyebrow blue-text">PREPARING STRUCTURES</span><strong>{loadedCount} / {targets.length}</strong><p>Visualizers are loading one at a time.</p><div className="compare-progress-track"><i style={{ width: `${targets.length ? loadedCount / targets.length * 100 : 0}%` }}/></div><small>{targets[loadedCount]?.name ?? 'Finalizing comparison'} loading</small></div></div>}
       <footer className="compare-modal-footer"><span>{isComplete ? 'Scroll horizontally to compare all selected structures' : `${loadedCount} / ${targets.length} structures loaded`}</span><button type="button" onClick={onClose}>Close</button></footer>
@@ -286,7 +287,7 @@ function CheckBox({ checked, color = 'blue', onClick }: { checked: boolean; colo
 function App() {
   const [activeKinase, setActiveKinase] = useState('EGFR'); const [pocketByProtein, setPocketByProtein] = useState<Record<string, string>>({ EGFR: 'A' }); const [selected, setSelected] = useState<string[]>([]); const [matrixSelection, setMatrixSelection] = useState<string[]>([]); const [matrixSelectedColumns, setMatrixSelectedColumns] = useState<number[]>([]); const [matrixSelectedRows, setMatrixSelectedRows] = useState<string[]>([]); const [showPockets, setShowPockets] = useState(true)
   const [detailTarget, setDetailTarget] = useState<{ kind: 'compound' | 'pocket'; id: string; pocket: string } | null>(null)
-  const [detailOpen, setDetailOpen] = useState(false); const [compareOpen, setCompareOpen] = useState(false); const [showViewSettings, setShowViewSettings] = useState(false); const [surfaceResolution, setSurfaceResolution] = useState(.7)
+  const [detailOpen, setDetailOpen] = useState(false); const [compareOpen, setCompareOpen] = useState(false); const [showViewSettings, setShowViewSettings] = useState(false); const [surfaceResolution, setSurfaceResolution] = useState(.7); const [showcaseStyle, setShowcaseStyle] = useState<ShowcaseStyle>('surface')
   const [focusedCompound, setFocusedCompound] = useState(compounds[0].id)
   const [aiSelections, setAiSelections] = useState<Record<string, number>>({ '2244': 1, '3672': 1, '2245': 1 })
   const [query, setQuery] = useState(''); const [matrixSort, setMatrixSort] = useState<MatrixSort | null>(null); const [threshold, setThreshold] = useState(-7); const [dimWeak, setDimWeak] = useState(false); const [hover, setHover] = useState<{ row: string; col: number } | null>(null)
@@ -415,7 +416,7 @@ function App() {
         <div className="explorer-grid explorer-grid-layout">
           <div className="scene-column">
             <div className="scene-toolbar-wrap">
-              <div className="scene-toolbar"><span className="scene-status">{hasExplorerSelection ? <><i/>2 structures overlaid</> : 'Awaiting selection'}</span><div><button disabled={!hasExplorerSelection}><Icon name="layers" size={16}/>Surface</button><button type="button" disabled={!hasExplorerSelection} aria-expanded={showViewSettings} onClick={() => setShowViewSettings(value => !value)}><Icon name="sliders" size={16}/>View</button></div></div>
+              <div className="scene-toolbar"><span className="scene-status">{hasExplorerSelection ? <><i/>2 structures overlaid</> : 'Awaiting selection'}</span><div><button type="button" disabled={!hasExplorerSelection} aria-pressed={showcaseStyle === 'surface'} aria-label={`Switch to ${showcaseStyle === 'surface' ? 'cartoon' : 'surface'}`} title={`Switch to ${showcaseStyle === 'surface' ? 'Cartoon' : 'Surface'}`} onClick={() => setShowcaseStyle(value => value === 'surface' ? 'cartoon' : 'surface')}><Icon name="layers" size={16}/>{showcaseStyle === 'surface' ? 'Surface' : 'Cartoon'}</button><button type="button" disabled={!hasExplorerSelection} aria-expanded={showViewSettings} onClick={() => setShowViewSettings(value => !value)}><Icon name="sliders" size={16}/>View</button></div></div>
               {showViewSettings && <div className="scene-view-menu" role="dialog" aria-label="Viewer settings">
                 <div className="scene-view-menu-heading"><strong>Surface resolution</strong><output>{surfaceResolution.toFixed(1)}</output></div>
                 <input type="range" min="0.1" max="1" step="0.1" value={surfaceResolution} onChange={event => setSurfaceResolution(Number(event.target.value))} aria-label="Surface resolution" />
@@ -423,7 +424,7 @@ function App() {
                 <p>작은 숫자일수록 품질이 좋아지고 느려지며, 큰 숫자일수록 품질이 낮아지고 빨라집니다.</p>
               </div>}
             </div>
-            <div className="scene-frame">{hasExplorerSelection ? <><ProteinScene protein={activeKinase} pocket={activePocket} surfaceResolution={surfaceResolution}/><div className="scene-caption">{activeKinase} structure · Pocket {activePocket}</div></> : <div className="explorer-empty-state"><Icon name="info" size={18}/><span>Select a compound or target from the heatmap to load the structure view.</span></div>}</div>
+            <div className="scene-frame">{hasExplorerSelection ? <><ProteinScene protein={activeKinase} pocket={activePocket} surfaceResolution={surfaceResolution} showcaseStyle={showcaseStyle}/><div className="scene-caption">{activeKinase} structure · Pocket {activePocket}</div></> : <div className="explorer-empty-state"><Icon name="info" size={18}/><span>Select a compound or target from the heatmap to load the structure view.</span></div>}</div>
           </div>
 
         </div>
@@ -511,7 +512,7 @@ function App() {
       </section>
     </div>
     </main>
-    {compareOpen && <CompareModal targets={compareTargets} surfaceResolution={surfaceResolution} onClose={() => setCompareOpen(false)}/>}
+    {compareOpen && <CompareModal targets={compareTargets} surfaceResolution={surfaceResolution} showcaseStyle={showcaseStyle} onClose={() => setCompareOpen(false)}/>}
   </div>
 }
 

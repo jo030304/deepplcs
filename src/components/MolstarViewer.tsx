@@ -17,6 +17,7 @@ import { useMemo, useState } from 'react'
 import { inspectPdb } from '../data/demoData'
 import type { StructureInfo, StructureSource, ViewerState } from '../data/demoData'
 export interface ViewerHandle { setVisible: (key: keyof ViewerState, visible: boolean) => void }
+export type ShowcaseStyle = 'surface' | 'cartoon'
 /** A highlighted surface region; without `residues` it is the ligand pocket. `color` omitted = label only. */
 export interface PocketSpec { key: string; label: string; tone: string; color?: number; residues?: number[]; radius?: number }
 interface Props {
@@ -28,6 +29,7 @@ interface Props {
   pockets?: PocketSpec[]
   activePocket?: string
   surfaceResolution?: number
+  showcaseStyle?: ShowcaseStyle
 }
 const ligandPocketExpression = MS.struct.modifier.exceptBy({
   0: MS.struct.modifier.includeSurroundings({
@@ -103,7 +105,7 @@ function sceneAnchors(atoms: Atom[], pockets: PocketSpec[]): SceneAnchor[] {
 }
 
 // Showcase look: crisp porcelain surface (fine mesh, directional key light, tight occlusion, sharpening); no bloom or glow on the protein.
-async function buildShowcase(plugin: PluginUIContext, structure: Awaited<ReturnType<PluginUIContext['builders']['structure']['createStructure']>>, polymer: NonNullable<Awaited<ReturnType<PluginUIContext['builders']['structure']['tryCreateComponentStatic']>>>, ligand: Awaited<ReturnType<PluginUIContext['builders']['structure']['tryCreateComponentStatic']>>, pockets: PocketSpec[], cut: number[], surfaceResolution: number) {
+async function buildShowcase(plugin: PluginUIContext, structure: Awaited<ReturnType<PluginUIContext['builders']['structure']['createStructure']>>, polymer: NonNullable<Awaited<ReturnType<PluginUIContext['builders']['structure']['tryCreateComponentStatic']>>>, ligand: Awaited<ReturnType<PluginUIContext['builders']['structure']['tryCreateComponentStatic']>>, pockets: PocketSpec[], cut: number[], surfaceResolution: number, showcaseStyle: ShowcaseStyle) {
   plugin.canvas3d?.setProps({
     // key light from the upper left plus a weak fill keeps strong form contrast without crushing the shadows
     // Surround the model with soft fill lights so the glossy response is not
@@ -123,16 +125,14 @@ async function buildShowcase(plugin: PluginUIContext, structure: Awaited<ReturnT
     0: StructureSelectionQueries.polymer.expression,
     by: MS.struct.generator.atomGroups({ 'residue-test': MS.core.set.has([MS.set(...cut), MS.ammp('auth_seq_id')]) }),
   }), 'showcase-shell', { label: 'Cutaway surface' }) ?? polymer : polymer
-  // Use the same glossy surface material for the protein and pocket overpaint;
-  // color should be the visual distinction, not a different finish.
-  const surface = await plugin.builders.structure.representation.addRepresentation(shell, { type: 'molecular-surface', typeParams: { quality: 'custom', resolution: surfaceResolution, probeRadius: 1.1, ignoreHydrogens: true, material: { metalness: .04, roughness: .12, bumpiness: 0 } }, color: 'uniform', colorParams: { value: proteinSurfaceColor } })
+  const representation = showcaseStyle === 'cartoon'
+    ? await plugin.builders.structure.representation.addRepresentation(shell, { type: 'cartoon', color: 'uniform', colorParams: { value: Color(0x8fa8b7) } })
+    : await plugin.builders.structure.representation.addRepresentation(shell, { type: 'molecular-surface', typeParams: { quality: 'custom', resolution: surfaceResolution, probeRadius: 1.1, ignoreHydrogens: true, material: { metalness: .04, roughness: .12, bumpiness: 0 } }, color: 'uniform', colorParams: { value: proteinSurfaceColor } })
   const data = structure.data!
   const update = plugin.build()
   const proteinBundle = StructureElement.Bundle.fromExpression(data, StructureSelectionQueries.polymer.expression as Expression)
-  // Keep the surface finish consistent while applying one uniform color layer
-  // per region, with no rim, gradient, or fading edge.
-  update.to(surface).apply(StateTransforms.Representation.EmissiveStructureRepresentation3DFromBundle, { layers: [{ bundle: proteinBundle, value: .04 }] })
-  const overpaint = update.to(surface).apply(StateTransforms.Representation.OverpaintStructureRepresentation3DFromBundle, { layers: showcaseLayers(data, pockets) })
+  update.to(representation).apply(StateTransforms.Representation.EmissiveStructureRepresentation3DFromBundle, { layers: [{ bundle: proteinBundle, value: .04 }] })
+  const overpaint = update.to(representation).apply(StateTransforms.Representation.OverpaintStructureRepresentation3DFromBundle, { layers: showcaseLayers(data, pockets) })
   await update.commit()
   if (ligand) await plugin.builders.structure.representation.addRepresentation(ligand, { type: 'ball-and-stick', typeParams: { sizeFactor: .42, sizeAspectRatio: .74, material: { metalness: 0, roughness: .18, bumpiness: 0 } }, color: 'element-symbol', colorParams: { carbonColor: { name: 'uniform', params: { value: Color(0x5fdcff), saturation: 0, lightness: 0 } } } })
   return { overpaintRef: overpaint.ref }
@@ -179,12 +179,13 @@ function focusCameraOnPocket(plugin: PluginUIContext, atoms: Atom[], anchor: Sce
   camera.setState({ target: anchor.at, position, up }, durationMs)
 }
 
-export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarViewer({ source, onLoaded, onError, surfaceInitiallyVisible = false, pockets, activePocket, surfaceResolution = .7 }, ref) {
+export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarViewer({ source, onLoaded, onError, surfaceInitiallyVisible = false, pockets, activePocket, surfaceResolution = .7, showcaseStyle = 'surface' }, ref) {
   const host = useRef<HTMLDivElement>(null)
   const labels = useRef<Record<string, HTMLSpanElement | null>>({})
   const instance = useRef<PluginUIContext | null>(null)
   const [showcaseReady, setShowcaseReady] = useState(0)
   const [pluginReady, setPluginReady] = useState<PluginUIContext | null>(null)
+  const loadedSourceKey = useRef<string | null>(null)
   const representations = useRef<Partial<Record<keyof ViewerState, string>>>({})
   const pocketsRef = useRef<PocketSpec[]>([])
   const drawSubscription = useRef<{ unsubscribe: () => void } | null>(null)
@@ -245,6 +246,8 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
     const currentPlugin = pluginReady as PluginUIContext
     const abort = new AbortController()
     let cancelled = false
+    const sourceKey = source.url ?? source.name
+    const preservedCamera = loadedSourceKey.current === sourceKey ? currentPlugin.canvas3d?.camera.getSnapshot() ?? null : null
     async function load() {
       try {
         drawSubscription.current?.unsubscribe()
@@ -275,7 +278,7 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
           const cut = ligand
             ? occludingResidues(atoms, view.dir, atoms.filter(atom => atom.het).map(atom => atom.p), 4.2)
             : pocketCutaway(atoms, currentPockets)
-          const showcaseResult = await buildShowcase(currentPlugin, structure, polymer, ligand, currentPockets, cut, surfaceResolution)
+          const showcaseResult = await buildShowcase(currentPlugin, structure, polymer, ligand, currentPockets, cut, surfaceResolution, showcaseStyle)
           if (cancelled) return
           const projected = Vec4()
           const placeLabels = () => {
@@ -299,8 +302,15 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
           drawSubscription.current = currentPlugin.canvas3d?.didDraw.subscribe(placeLabels) ?? null
           currentPlugin.handleResize()
           currentPlugin.managers.camera.reset()
-          currentPlugin.managers.camera.setSnapshot(view.snapshot, 0)
-          if (currentAnchors[0]) focusCameraOnPocket(currentPlugin, atoms, currentAnchors[0], 550)
+          if (preservedCamera) currentPlugin.managers.camera.setSnapshot(preservedCamera, 0)
+          else if (showcaseStyle === 'cartoon') {
+            if (currentAnchors[0]) focusCameraOnPocket(currentPlugin, atoms, currentAnchors[0], 550)
+          }
+          else {
+            currentPlugin.managers.camera.setSnapshot(view.snapshot, 0)
+            if (currentAnchors[0]) focusCameraOnPocket(currentPlugin, atoms, currentAnchors[0], 550)
+          }
+          loadedSourceKey.current = sourceKey
           onLoadedRef.current(info, !!ligand)
           return
         }
@@ -327,7 +337,7 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
     }
     void load()
     return () => { cancelled = true; abort.abort() }
-  }, [pluginReady, source, surfaceInitiallyVisible, surfaceResolution])
+  }, [pluginReady, source, surfaceInitiallyVisible, surfaceResolution, showcaseStyle])
   useEffect(() => {
     const state = showcase.current
     if (!state) return
