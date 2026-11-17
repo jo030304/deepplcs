@@ -33,8 +33,8 @@ function variantIndex(key: string) {
 function regionsFor(key = 'default'): PocketSpec[] {
   const variant = predictionVariants[variantIndex(key)]
   return [
-    { key: 'prediction-red', label: 'Prediction +', tone: 'prediction-red', color: 0xff0000, residues: variant.red, radius: 3 },
-    { key: 'prediction-blue', label: 'Prediction −', tone: 'prediction-blue', color: 0x0000ff, residues: variant.blue, radius: 3 },
+    { key: 'prediction-red', label: 'Prediction +', tone: 'prediction-red', color: 0xd9504a, residues: variant.red, radius: 3 },
+    { key: 'prediction-blue', label: 'Prediction −', tone: 'prediction-blue', color: 0x2f62c9, residues: variant.blue, radius: 3 },
   ]
 }
 

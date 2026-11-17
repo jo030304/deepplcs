@@ -78,13 +78,8 @@ button { font: inherit; cursor: pointer; border: 0; } button:focus-visible { out
 .molstar-stage .msp-plugin, .molstar-stage .msp-layout-standard, .molstar-stage .msp-layout-region-main, .molstar-stage .msp-viewport { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; }
 .result-cards::after { content: 'Pocket C · CID 2244 · -6.91 kcal/mol'; }
 .scene-frame { background: #e6ebf0; }
-.scene-label { position: absolute; left: 0; top: 0; z-index: 2; padding: .32em .72em; color: #fff; white-space: nowrap; pointer-events: none; border: 1.5px solid rgb(255 255 255 / 92%); border-radius: 9px; font-size: clamp(14px, 1.45vw, 23px); font-weight: 500; letter-spacing: -.01em; box-shadow: 0 6px 18px rgb(20 40 70 / 22%), inset 0 1px 0 rgb(255 255 255 / 35%); backdrop-filter: blur(3px); transition: opacity .2s ease, box-shadow .2s ease; will-change: transform; }
-.scene-label-cyan { background: linear-gradient(180deg, rgb(41 196 245 / 94%), rgb(14 160 222 / 94%)); }
-.scene-label-gray { background: linear-gradient(180deg, rgb(116 120 126 / 90%), rgb(92 96 102 / 90%)); }
-.scene-label-violet { background: linear-gradient(180deg, rgb(150 64 255 / 94%), rgb(118 32 232 / 94%)); }
-.scene-label.is-active { box-shadow: 0 0 0 3px rgb(255 255 255 / 45%), 0 8px 26px rgb(20 40 70 / 30%); }
-.scene-caption { z-index: 2; color: #4f5966; background: rgb(255 255 255 / 82%); font-size: 12px; }
-.scene-caption { font-style: italic; }
+.scene-caption { --tone: #6c8ee6; position: absolute; left: 15px; bottom: 13px; z-index: 2; display: inline-flex; align-items: center; gap: .55em; padding: .42em .9em .42em .75em; color: #f4f6f8; white-space: nowrap; pointer-events: none; background: linear-gradient(180deg, rgb(28 36 47 / 84%), rgb(17 23 31 / 84%)); border: 1px solid rgb(255 255 255 / 14%); border-radius: 999px; font-size: 12px; font-weight: 550; letter-spacing: .01em; box-shadow: 0 10px 28px rgb(12 18 28 / 28%), inset 0 1px 0 rgb(255 255 255 / 10%); backdrop-filter: blur(10px) saturate(140%); }
+.scene-caption::before { content: ''; width: .62em; height: .62em; flex: none; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 .22em color-mix(in srgb, var(--tone) 30%, transparent); }
 
 /* Affinity map page: docking console (all rules scoped to .console) */
 .console { --c-bg: #f4f6fb; --c-surface: #fff; --c-line: #e4e8f1; --c-line-soft: #eef1f7; --c-ink: #0e1a33; --c-ink-2: #4b5875; --c-ink-3: #8a94aa; --c-accent: #3557e6; --c-accent-2: #6d4ae8; --c-accent-soft: #eef1fe; --c-shadow: 0 1px 2px rgb(14 26 51 / 4%), 0 8px 24px -12px rgb(14 26 51 / 12%); position: relative; min-height: 100vh; color: var(--c-ink); background: radial-gradient(1100px 420px at 12% -8%, rgb(92 124 250 / 13%), transparent 70%), radial-gradient(900px 380px at 92% -12%, rgb(140 92 246 / 10%), transparent 70%), var(--c-bg); font-family: 'Pretendard Variable', Pretendard, Inter, system-ui, sans-serif; font-feature-settings: 'tnum'; }
@@ -217,6 +212,8 @@ button { font: inherit; cursor: pointer; border: 0; } button:focus-visible { out
 .explorer-matrix-head > span.cyan { color: #126fc1; background: #d9f5ff; }
 .explorer-matrix-head > span.blue { color: #283e83; background: #e8eef7; }
 .explorer-matrix-head > span.violet { color: #7031d3; background: #f0e3ff; }
+.explorer-matrix-head > span:not(:first-child) { color: #74839d; background: #edf2f7; }
+.explorer-matrix-head > span:not(:first-child).is-active { color: var(--pocket-color); background: color-mix(in srgb, var(--pocket-color) 16%, white); box-shadow: inset 0 -3px 0 var(--pocket-color); }
 .explorer-matrix-row { padding: 0 3px 3px; }
 .explorer-matrix-label { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 0 5px; color: #25427e; background: #fff; font-size: 11px; font-weight: 800; }
 .explorer-matrix-label .check-box { width: 23px; height: 23px; flex-basis: 23px; }
@@ -225,7 +222,7 @@ button { font: inherit; cursor: pointer; border: 0; } button:focus-visible { out
 .explorer-matrix-cell.blue { background: #c8ddf5; }
 .explorer-matrix-cell.violet { background: #e1d6fb; color: #5332a7; }
 .explorer-matrix-cell:hover { filter: brightness(.97); box-shadow: inset 0 0 0 2px #719be5; }
-.explorer-matrix-cell.is-selected { color: #fff; background: #1f5de7; box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px #1f5de7; }
+.explorer-matrix-cell.is-selected { color: #fff; background: var(--pocket-color) !important; box-shadow: inset 0 0 0 2px #fff, 0 0 0 2px var(--pocket-color); }
 .explorer-matrix-cell.is-pocket-extreme::after { content: ''; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: #ffc857; box-shadow: 0 0 0 2px rgb(255 255 255 / 55%); }
 .explorer-bottom-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(360px, .95fr); gap: 22px; padding: 0 28px 22px; }
 .results-panel, .pockets-panel { min-width: 0; }
@@ -271,6 +268,7 @@ button { font: inherit; cursor: pointer; border: 0; } button:focus-visible { out
 .pocket-modern-card { display: flex; min-width: 0; flex-direction: column; align-items: stretch; padding: 10px; color: #1c3977; border: 1px solid #dbe6f4; border-radius: 11px; background: #fff; text-align: left; }
 .pocket-modern-card:hover, .pocket-modern-card.is-selected { border-color: #2f72e7; box-shadow: 0 7px 16px #2e6cd917; }
 .pocket-modern-card.violet:hover, .pocket-modern-card.violet.is-selected { border-color: #8638e8; }
+.pocket-modern-card:hover, .pocket-modern-card.is-selected, .pocket-modern-card.violet:hover, .pocket-modern-card.violet.is-selected { border-color: var(--pocket-color); box-shadow: 0 7px 16px color-mix(in srgb, var(--pocket-color) 18%, transparent); }
 .pocket-modern-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 7px; }
 .pocket-modern-top .check-box { width: 22px; height: 22px; flex-basis: 22px; }
 .pocket-modern-thumb { position: relative; display: block; width: 58px; height: 47px; overflow: hidden; border-radius: 7px; background: radial-gradient(circle at 55% 45%, #12bfe6, #71859e 48%, #e9f1f7 50%, #a8baca); }

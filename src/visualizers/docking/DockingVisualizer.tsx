@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { MolstarViewer, type PocketSpec, type ShowcaseStyle } from '../../components/MolstarViewer'
 import type { StructureInfo, StructureSource } from '../../data/demoData'
+import { pocketIds, getPocketPalette } from '../../data/pocketPalette'
 
 export interface DockingVisualizerProps {
   source: StructureSource
@@ -12,18 +13,7 @@ export interface DockingVisualizerProps {
   showcaseStyle?: ShowcaseStyle
 }
 
-const pocketStyles = [
-  { key: 'A', label: 'Pocket A', tone: 'cyan', color: 0x16b8e3, radius: 8 },
-  { key: 'B', label: 'Pocket B', tone: 'gray', color: 0x5b86d9, radius: 6 },
-  { key: 'C', label: 'Pocket C', tone: 'violet', color: 0x8b3ee9, radius: 6 },
-  { key: 'D', label: 'Pocket D', tone: 'cyan', color: 0x20b6cf, radius: 6 },
-  { key: 'E', label: 'Pocket E', tone: 'gray', color: 0x6b9be8, radius: 6 },
-  { key: 'F', label: 'Pocket F', tone: 'violet', color: 0x9b55e8, radius: 6 },
-  { key: 'G', label: 'Pocket G', tone: 'cyan', color: 0x25c3b2, radius: 6 },
-  { key: 'H', label: 'Pocket H', tone: 'gray', color: 0x5278c7, radius: 6 },
-  { key: 'I', label: 'Pocket I', tone: 'violet', color: 0x7d45dc, radius: 6 },
-  { key: 'J', label: 'Pocket J', tone: 'cyan', color: 0x169fc8, radius: 6 },
-] as const
+const pocketStyles = pocketIds.map(key => ({ key, label: `Pocket ${key}`, tone: key, color: getPocketPalette(key).value, radius: key === 'A' ? 8 : 6 }))
 
 // One anchor residue per hard-coded pocket, using the residue numbering in each supplied receptor PDBQT.
 // The first anchor is the primary kinase-pocket area for the kinase-domain structures.
@@ -45,7 +35,7 @@ function regionsForProtein(protein = 'EGFR'): PocketSpec[] {
   return pocketStyles.map((style, index) => ({ ...style, residues: [anchors[index]!] }))
 }
 
-export function DockingVisualizer({ source, protein = 'EGFR', activePocket, onLoaded, onError, surfaceResolution = .7, showcaseStyle = 'surface' }: DockingVisualizerProps) {
+export function DockingVisualizer({ source, protein = 'EGFR', activePocket, onLoaded, onError, surfaceResolution = .7, showcaseStyle = 'cartoon' }: DockingVisualizerProps) {
   const regions = useMemo(() => regionsForProtein(protein), [protein])
   return <MolstarViewer source={source} onLoaded={onLoaded} onError={onError} pockets={regions} activePocket={activePocket} surfaceResolution={surfaceResolution} showcaseStyle={showcaseStyle} />
 }

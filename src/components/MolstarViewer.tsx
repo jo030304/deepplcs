@@ -12,7 +12,7 @@ import { StateTransforms } from 'molstar/lib/mol-plugin-state/transforms.js'
 import { StructureElement } from 'molstar/lib/mol-model/structure.js'
 import type { Structure } from 'molstar/lib/mol-model/structure.js'
 import type { Expression } from 'molstar/lib/mol-script/language/expression.js'
-import { Vec3, Vec4 } from 'molstar/lib/mol-math/linear-algebra.js'
+import { Mat4, Vec3 } from 'molstar/lib/mol-math/linear-algebra.js'
 import { useMemo, useState } from 'react'
 import { inspectPdb } from '../data/demoData'
 import type { StructureInfo, StructureSource, ViewerState } from '../data/demoData'
@@ -25,7 +25,7 @@ interface Props {
   onLoaded: (info: StructureInfo, hasLigand: boolean) => void
   onError: (message: string) => void
   surfaceInitiallyVisible?: boolean
-  /** Showcase rendering: glossy opaque surface with colored pockets and labels that follow the 3D scene. */
+  /** Showcase rendering: glossy opaque surface or cartoon with colored pockets. */
   pockets?: PocketSpec[]
   activePocket?: string
   surfaceResolution?: number
@@ -48,6 +48,15 @@ const pocketShellExpression = (radius: number, residues?: number[]) => MS.struct
 // Keep the protein surface bright and cool so the colored prediction/docking
 // regions stay distinct without the base structure looking muddy.
 const proteinSurfaceColor = Color(0xf0f5f8)
+// Studio palette: porcelain ribbons (cool white helices, warm ivory sheets, soft
+// gray loops) so form comes from light and shadow, and the pockets/ligand carry the color.
+const ribbonHelix = Color(0xe9eef4), ribbonSheet = Color(0xf2eee7), ribbonLoop = Color(0xc9d0d8)
+const ribbonColors = {
+  alphaHelix: ribbonHelix, threeTenHelix: ribbonHelix, piHelix: ribbonHelix,
+  betaStrand: ribbonSheet, betaTurn: ribbonLoop, coil: ribbonLoop, bend: ribbonLoop, turn: ribbonLoop,
+  dna: ribbonSheet, rna: ribbonSheet, carbohydrate: ribbonSheet,
+}
+const ligandCarbonColor = Color(0xe8a13a)
 type SceneAnchor = { key: string; at: Vec3; radius: number }
 // Docking output often keeps AutoDock atom types (A, OA, HD…) in the element column, which Mol* reads as unknown elements.
 const autodockElements: Record<string, string> = { A: 'C', OA: 'O', NA: 'N', NS: 'N', HD: 'H', HS: 'H', SA: 'S' }
@@ -125,8 +134,23 @@ async function buildShowcase(plugin: PluginUIContext, structure: Awaited<ReturnT
     0: StructureSelectionQueries.polymer.expression,
     by: MS.struct.generator.atomGroups({ 'residue-test': MS.core.set.has([MS.set(...cut), MS.ammp('auth_seq_id')]) }),
   }), 'showcase-shell', { label: 'Cutaway surface' }) ?? polymer : polymer
+  if (showcaseStyle === 'cartoon') plugin.canvas3d?.setProps({
+    // Studio render rather than illustration: no dark ink lines; depth comes from wide ambient occlusion
+    // and a satin specular highlight. No fog, so the far side of the structure stays fully visible.
+    renderer: { ambientIntensity: .3 },
+    postprocessing: {
+      occlusion: { name: 'on', params: { samples: 64, multiScale: { name: 'on', params: { levels: [{ radius: 2, bias: 1 }, { radius: 5, bias: 1 }, { radius: 12, bias: 1 }], nearThreshold: 10, farThreshold: 1500 } }, radius: 5, bias: 1, blurKernelSize: 9, blurDepthBias: .5, resolutionScale: 1, color: Color(0x34404e), transparentThreshold: .4 } },
+      outline: { name: 'on', params: { scale: 1, threshold: .5, color: Color(0xaeb6c0), includeTransparent: false } },
+      background: { variant: { name: 'radialGradient', params: { centerColor: Color(0xf8f9fa), edgeColor: Color(0xd3d9e0), ratio: .5, coverage: 'viewport' } } },
+    },
+  })
   const representation = showcaseStyle === 'cartoon'
-    ? await plugin.builders.structure.representation.addRepresentation(shell, { type: 'cartoon', color: 'uniform', colorParams: { value: Color(0x8fa8b7) } })
+    ? await plugin.builders.structure.representation.addRepresentation(shell, {
+      type: 'cartoon',
+      typeParams: { sizeFactor: .24, aspectRatio: 4.5, arrowFactor: 1.4, helixProfile: 'elliptical', roundCap: true, quality: 'custom', linearSegments: 14, radialSegments: 32, material: { metalness: 0, roughness: .2, bumpiness: 0 } },
+      color: 'secondary-structure',
+      colorParams: { saturation: 0, lightness: 0, colors: { name: 'custom', params: ribbonColors } },
+    })
     : await plugin.builders.structure.representation.addRepresentation(shell, { type: 'molecular-surface', typeParams: { quality: 'custom', resolution: surfaceResolution, probeRadius: 1.1, ignoreHydrogens: true, material: { metalness: .04, roughness: .12, bumpiness: 0 } }, color: 'uniform', colorParams: { value: proteinSurfaceColor } })
   const data = structure.data!
   const update = plugin.build()
@@ -134,7 +158,7 @@ async function buildShowcase(plugin: PluginUIContext, structure: Awaited<ReturnT
   update.to(representation).apply(StateTransforms.Representation.EmissiveStructureRepresentation3DFromBundle, { layers: [{ bundle: proteinBundle, value: .04 }] })
   const overpaint = update.to(representation).apply(StateTransforms.Representation.OverpaintStructureRepresentation3DFromBundle, { layers: showcaseLayers(data, pockets) })
   await update.commit()
-  if (ligand) await plugin.builders.structure.representation.addRepresentation(ligand, { type: 'ball-and-stick', typeParams: { sizeFactor: .42, sizeAspectRatio: .74, material: { metalness: 0, roughness: .18, bumpiness: 0 } }, color: 'element-symbol', colorParams: { carbonColor: { name: 'uniform', params: { value: Color(0x5fdcff), saturation: 0, lightness: 0 } } } })
+  if (ligand) await plugin.builders.structure.representation.addRepresentation(ligand, { type: 'ball-and-stick', typeParams: { sizeFactor: .42, sizeAspectRatio: .74, material: { metalness: 0, roughness: .18, bumpiness: 0 } }, color: 'element-symbol', colorParams: { carbonColor: { name: 'uniform', params: { value: ligandCarbonColor, saturation: 0, lightness: 0 } } } })
   return { overpaintRef: overpaint.ref }
 }
 
@@ -160,7 +184,8 @@ function showcaseCamera(atoms: Atom[]) {
   return { dir, snapshot: { target, position: Vec3.scaleAndAdd(Vec3(), target, dir, 36), up } }
 }
 
-function focusCameraOnPocket(plugin: PluginUIContext, atoms: Atom[], anchor: SceneAnchor, durationMs: number) {
+/** `wholeProtein`: orbit around the protein center (fit-all distance) with the pocket facing the viewer, so nothing is off-screen. */
+function focusCameraOnPocket(plugin: PluginUIContext, atoms: Atom[], anchor: SceneAnchor, durationMs: number, wholeProtein = false) {
   const camera = plugin.canvas3d?.camera
   if (!camera) return
   const protein = centroid(atoms.filter(atom => !atom.het))
@@ -172,24 +197,26 @@ function focusCameraOnPocket(plugin: PluginUIContext, atoms: Atom[], anchor: Sce
   const current = camera.getSnapshot()
   // Keep the current zoom while reframing the view toward the selected pocket.
   const distance = Math.max(1, Vec3.distance(current.position, current.target))
-  const position = Vec3.scaleAndAdd(Vec3(), anchor.at, outward, distance)
-  const forward = Vec3.normalize(Vec3(), Vec3.sub(Vec3(), anchor.at, position))
+  const target = wholeProtein ? protein : anchor.at
+  const position = Vec3.scaleAndAdd(Vec3(), target, outward, distance)
+  const forward = Vec3.normalize(Vec3(), Vec3.sub(Vec3(), target, position))
   const right = Vec3.normalize(Vec3(), Vec3.cross(Vec3(), forward, current.up))
   const up = Vec3.normalize(Vec3(), Vec3.cross(Vec3(), right, forward))
-  camera.setState({ target: anchor.at, position, up }, durationMs)
+  camera.setState({ target, position, up }, durationMs)
 }
 
-export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarViewer({ source, onLoaded, onError, surfaceInitiallyVisible = false, pockets, activePocket, surfaceResolution = .7, showcaseStyle = 'surface' }, ref) {
+export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarViewer({ source, onLoaded, onError, surfaceInitiallyVisible = false, pockets, activePocket, surfaceResolution = .7, showcaseStyle = 'cartoon' }, ref) {
   const host = useRef<HTMLDivElement>(null)
-  const labels = useRef<Record<string, HTMLSpanElement | null>>({})
   const instance = useRef<PluginUIContext | null>(null)
   const [showcaseReady, setShowcaseReady] = useState(0)
   const [pluginReady, setPluginReady] = useState<PluginUIContext | null>(null)
   const loadedSourceKey = useRef<string | null>(null)
   const representations = useRef<Partial<Record<keyof ViewerState, string>>>({})
   const pocketsRef = useRef<PocketSpec[]>([])
-  const drawSubscription = useRef<{ unsubscribe: () => void } | null>(null)
-  const showcase = useRef<{ plugin: PluginUIContext; data: Structure; overpaintRef: string; atoms: Atom[]; anchors: SceneAnchor[]; placeLabels: () => void } | null>(null)
+  // Final camera of the entrance motion; the pocket effect plays it (after the first render) instead of zooming in.
+  const entranceCamera = useRef<{ target: Vec3; position: Vec3; up: Vec3 } | null>(null)
+  const pivotNormalized = useRef(false)
+  const showcase = useRef<{ plugin: PluginUIContext; data: Structure; overpaintRef: string; atoms: Atom[] } | null>(null)
   const onLoadedRef = useRef(onLoaded)
   const onErrorRef = useRef(onError)
   onLoadedRef.current = onLoaded
@@ -232,8 +259,6 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
     return () => {
       cancelled = true
       resize.disconnect()
-      drawSubscription.current?.unsubscribe()
-      drawSubscription.current = null
       instance.current = null
       representations.current = {}
       showcase.current = null
@@ -250,8 +275,6 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
     const preservedCamera = loadedSourceKey.current === sourceKey ? currentPlugin.canvas3d?.camera.getSnapshot() ?? null : null
     async function load() {
       try {
-        drawSubscription.current?.unsubscribe()
-        drawSubscription.current = null
         instance.current = currentPlugin
         representations.current = {}
         showcase.current = null
@@ -275,40 +298,29 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
         if (pocketsRef.current && polymer) {
           const atoms = readAtoms(text), view = showcaseCamera(atoms), currentPockets = pocketsRef.current
           const currentAnchors = sceneAnchors(atoms, currentPockets)
-          const cut = ligand
+          // Cartoon shows every residue (no cutaway); the opaque surface still opens toward the pocket.
+          const cut = showcaseStyle === 'cartoon' ? [] : ligand
             ? occludingResidues(atoms, view.dir, atoms.filter(atom => atom.het).map(atom => atom.p), 4.2)
             : pocketCutaway(atoms, currentPockets)
           const showcaseResult = await buildShowcase(currentPlugin, structure, polymer, ligand, currentPockets, cut, surfaceResolution, showcaseStyle)
           if (cancelled) return
-          const projected = Vec4()
-          const placeLabels = () => {
-            const canvas3d = currentPlugin.canvas3d
-            if (!canvas3d) return
-            const gl = canvas3d.webgl.gl, canvas = gl.canvas as HTMLCanvasElement
-            if (!gl.drawingBufferWidth) return
-            const scale = canvas.clientWidth / gl.drawingBufferWidth
-            for (const { key, at, radius } of showcase.current?.anchors ?? []) {
-              const label = labels.current[key]
-              if (!label) continue
-              const lift = Math.min(76, Math.max(18, radius / canvas3d.camera.getPixelSize(at) * scale + 10))
-              canvas3d.camera.project(projected, at)
-              const visible = projected[2] > 0 && projected[2] < 1, x = projected[0] * scale, y = (gl.drawingBufferHeight - projected[1]) * scale
-              label.style.opacity = visible ? '' : '0'
-              label.style.transform = `translate(${x}px, ${Math.max(label.offsetHeight + 8, y - lift)}px) translate(-50%, -100%)`
-            }
-          }
-          showcase.current = { plugin: currentPlugin, data: structure.data!, overpaintRef: showcaseResult.overpaintRef, atoms, anchors: currentAnchors, placeLabels }
+          showcase.current = { plugin: currentPlugin, data: structure.data!, overpaintRef: showcaseResult.overpaintRef, atoms }
           setShowcaseReady(value => value + 1)
-          drawSubscription.current = currentPlugin.canvas3d?.didDraw.subscribe(placeLabels) ?? null
           currentPlugin.handleResize()
           currentPlugin.managers.camera.reset()
           if (preservedCamera) currentPlugin.managers.camera.setSnapshot(preservedCamera, 0)
-          else if (showcaseStyle === 'cartoon') {
-            if (currentAnchors[0]) focusCameraOnPocket(currentPlugin, atoms, currentAnchors[0], 550)
-          }
-          else {
-            currentPlugin.managers.camera.setSnapshot(view.snapshot, 0)
-            if (currentAnchors[0]) focusCameraOnPocket(currentPlugin, atoms, currentAnchors[0], 550)
+          else if (currentAnchors[0]) {
+            // First appearance ends on the whole structure with the pocket facing the viewer; start slightly farther
+            // away and turned aside so the entrance reads as a clear orbit-and-approach motion.
+            focusCameraOnPocket(currentPlugin, atoms, currentAnchors[0], 0, true)
+            const camera = currentPlugin.canvas3d?.camera
+            if (camera) {
+              const end = camera.getSnapshot()
+              entranceCamera.current = { target: Vec3.clone(end.target), position: Vec3.clone(end.position), up: Vec3.clone(end.up) }
+              const offset = Vec3.sub(Vec3(), end.position, end.target)
+              Vec3.transformMat4(offset, offset, Mat4.fromRotation(Mat4(), -Math.PI / 5, end.up))
+              camera.setState({ position: Vec3.scaleAndAdd(Vec3(), end.target, offset, 1.25) }, 0)
+            }
           }
           loadedSourceKey.current = sourceKey
           onLoadedRef.current(info, !!ligand)
@@ -339,11 +351,17 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
     return () => { cancelled = true; abort.abort() }
   }, [pluginReady, source, surfaceInitiallyVisible, surfaceResolution, showcaseStyle])
   useEffect(() => {
+    pivotNormalized.current = false
     const state = showcase.current
     if (!state) return
-    state.anchors = sceneAnchors(state.atoms, visiblePockets)
-    if (state.anchors[0]) focusCameraOnPocket(state.plugin, state.atoms, state.anchors[0], 550)
-    state.placeLabels()
+    const anchors = sceneAnchors(state.atoms, visiblePockets)
+    const entrance = entranceCamera.current
+    entranceCamera.current = null
+    if (entrance) {
+      // Wait two frames so the structure is on screen before the motion starts.
+      requestAnimationFrame(() => requestAnimationFrame(() => state.plugin.canvas3d?.camera.setState(entrance, 900)))
+    }
+    else if (anchors[0]) focusCameraOnPocket(state.plugin, state.atoms, anchors[0], 550)
     void updateShowcaseOverpaint(state.plugin, state.overpaintRef, state.data, visiblePockets)
   }, [visiblePockets, showcaseReady])
   useEffect(() => {
@@ -352,14 +370,19 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
     if (!state || !canvas) return
     const onPointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return
+      if (pivotNormalized.current) return
       const camera = state.plugin.canvas3d?.camera
       if (!camera) return
       const protein = centroid(state.atoms.filter(atom => !atom.het))
       const delta = Vec3.sub(Vec3(), protein, camera.target)
-      if (Vec3.magnitude(delta) < 1e-3) return
+      if (Vec3.magnitude(delta) < 1e-3) {
+        pivotNormalized.current = true
+        return
+      }
       const position = Vec3.add(Vec3(), camera.position, delta)
       // Preserve the current view direction/distance, but make subsequent trackball rotation use protein center.
       camera.setState({ target: protein, position }, 0)
+      pivotNormalized.current = true
     }
     canvas.addEventListener('pointerdown', onPointerDown, true)
     return () => canvas.removeEventListener('pointerdown', onPointerDown, true)
@@ -367,7 +390,6 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
   if (!pockets) return <div ref={host} className="absolute inset-0 overflow-hidden" />
   return <div className="absolute inset-0 overflow-hidden">
     <div ref={host} className="absolute inset-0" style={{ position: 'absolute', inset: 0, zIndex: 0, isolation: 'isolate' }} />
-    {visiblePockets.map(p => <span key={p.key} ref={el => { labels.current[p.key] = el }} className={`scene-label scene-label-${p.tone} is-active`}>{p.label}</span>)}
   </div>
 })
 

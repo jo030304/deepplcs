@@ -1,6 +1,7 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { DockingVisualizer } from './visualizers/docking/DockingVisualizer'
 import type { ShowcaseStyle } from './components/MolstarViewer'
+import { getPocketPalette } from './data/pocketPalette'
 
 type IconName = 'grid' | 'flask' | 'chart' | 'settings' | 'search' | 'bell' | 'chevron' | 'close' | 'check' | 'sliders' | 'layers' | 'download' | 'external' | 'plus' | 'info'
 
@@ -129,12 +130,12 @@ function Molecule({ color = '#20a9ed', small = false }: { color?: string; small?
   return <svg className={small ? 'molecule molecule-small' : 'molecule'} viewBox="0 0 170 88" aria-label="compound structure"><g stroke={color} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" fill="none"><path d="M26 48 45 22l34 3 17 29-19 25-35-4Z"/><path d="m79 25 30-14 25 19-13 30-25-6"/><path d="m45 22 4-15m30 18 13 18m-43 7 31 9m23-41 19 12m-8 24 18 14"/></g><g fill={color} stroke="#fff" strokeWidth="2"><circle cx="26" cy="48" r="6"/><circle cx="45" cy="22" r="6"/><circle cx="79" cy="25" r="6"/><circle cx="96" cy="54" r="6"/><circle cx="77" cy="79" r="6"/><circle cx="42" cy="75" r="6"/><circle cx="109" cy="11" r="6"/><circle cx="134" cy="30" r="6"/><circle cx="121" cy="60" r="6"/></g><g fill="#ff5364"><circle cx="49" cy="7" r="4"/><circle cx="143" cy="44" r="4"/></g></svg>
 }
 
-const ProteinScene = memo(function ProteinScene({ protein = 'EGFR', pocket, surfaceResolution = .7, showcaseStyle = 'surface', onLoaded }: { protein?: string; pocket: string; surfaceResolution?: number; showcaseStyle?: ShowcaseStyle; onLoaded?: () => void }) {
+const ProteinScene = memo(function ProteinScene({ protein = 'EGFR', pocket, surfaceResolution = .7, showcaseStyle = 'cartoon', onLoaded }: { protein?: string; pocket: string; surfaceResolution?: number; showcaseStyle?: ShowcaseStyle; onLoaded?: () => void }) {
   const [error, setError] = useState('')
   const handleLoaded = useCallback(() => { setError(''); onLoaded?.() }, [onLoaded])
   const onError = useCallback((message: string) => setError(message), [])
   const viewer = <DockingVisualizer source={structureSources[protein] ?? fallbackStructureSource} protein={protein} activePocket={pocket} surfaceResolution={surfaceResolution} showcaseStyle={showcaseStyle} onLoaded={handleLoaded} onError={onError} />
-  return <div className="molstar-stage">{viewer}{error && <div className="molstar-error">Mol*를 초기화하지 못했습니다: {error}</div>}</div>
+  return <div className="molstar-stage">{viewer}<span className="scene-caption" style={{ '--tone': getPocketPalette(pocket).hex } as CSSProperties}>{protein} structure · Pocket {pocket}</span>{error && <div className="molstar-error">Mol*를 초기화하지 못했습니다: {error}</div>}</div>
 })
 
 type CompareTarget = { name: string; code: string; pocket: string }
@@ -287,7 +288,7 @@ function CheckBox({ checked, color = 'blue', onClick }: { checked: boolean; colo
 function App() {
   const [activeKinase, setActiveKinase] = useState('EGFR'); const [pocketByProtein, setPocketByProtein] = useState<Record<string, string>>({ EGFR: 'A' }); const [selected, setSelected] = useState<string[]>([]); const [matrixSelection, setMatrixSelection] = useState<string[]>([]); const [matrixSelectedColumns, setMatrixSelectedColumns] = useState<number[]>([]); const [matrixSelectedRows, setMatrixSelectedRows] = useState<string[]>([]); const [showPockets, setShowPockets] = useState(true)
   const [detailTarget, setDetailTarget] = useState<{ kind: 'compound' | 'pocket'; id: string; pocket: string } | null>(null)
-  const [detailOpen, setDetailOpen] = useState(false); const [compareOpen, setCompareOpen] = useState(false); const [showViewSettings, setShowViewSettings] = useState(false); const [surfaceResolution, setSurfaceResolution] = useState(.7); const [showcaseStyle, setShowcaseStyle] = useState<ShowcaseStyle>('surface')
+  const [detailOpen, setDetailOpen] = useState(false); const [compareOpen, setCompareOpen] = useState(false); const [showViewSettings, setShowViewSettings] = useState(false); const [surfaceResolution, setSurfaceResolution] = useState(.7); const [showcaseStyle, setShowcaseStyle] = useState<ShowcaseStyle>('cartoon')
   const [focusedCompound, setFocusedCompound] = useState(compounds[0].id)
   const [aiSelections, setAiSelections] = useState<Record<string, number>>({ '2244': 1, '3672': 1, '2245': 1 })
   const [query, setQuery] = useState(''); const [matrixSort, setMatrixSort] = useState<MatrixSort | null>(null); const [threshold, setThreshold] = useState(-7); const [dimWeak, setDimWeak] = useState(false); const [hover, setHover] = useState<{ row: string; col: number } | null>(null)
@@ -424,7 +425,7 @@ function App() {
                 <p>작은 숫자일수록 품질이 좋아지고 느려지며, 큰 숫자일수록 품질이 낮아지고 빨라집니다.</p>
               </div>}
             </div>
-            <div className="scene-frame">{hasExplorerSelection ? <><ProteinScene protein={activeKinase} pocket={activePocket} surfaceResolution={surfaceResolution} showcaseStyle={showcaseStyle}/><div className="scene-caption">{activeKinase} structure · Pocket {activePocket}</div></> : <div className="explorer-empty-state"><Icon name="info" size={18}/><span>Select a compound or target from the heatmap to load the structure view.</span></div>}</div>
+            <div className="scene-frame">{hasExplorerSelection ? <ProteinScene protein={activeKinase} pocket={activePocket} surfaceResolution={surfaceResolution} showcaseStyle={showcaseStyle}/> : <div className="explorer-empty-state"><Icon name="info" size={18}/><span>Select a compound or target from the heatmap to load the structure view.</span></div>}</div>
           </div>
 
         </div>
@@ -432,7 +433,7 @@ function App() {
         <aside className="explorer-matrix explorer-matrix-wide">
           <div className="explorer-matrix-title"><div><h3>Ligand × Pocket <span>(DPSP score)</span></h3><p>Precomputed ligand–pocket candidate score</p></div></div>
           {hasExplorerSelection ? <div className="explorer-matrix-table">
-            <div className="explorer-matrix-head" style={{ gridTemplateColumns: `minmax(120px, 1.15fr) repeat(${pocketData.length}, minmax(82px, 1fr))` }}><span>COMPOUND</span>{pocketData.map(item => <span key={item.name} className={item.tone}>{item.name}</span>)}</div>
+            <div className="explorer-matrix-head" style={{ gridTemplateColumns: `minmax(120px, 1.15fr) repeat(${pocketData.length}, minmax(82px, 1fr))` }}><span>COMPOUND</span>{pocketData.map(item => { const pocketId = item.name.slice(-1); return <span key={item.name} className={cx(item.tone, activePocket === pocketId && 'is-active')} style={{ '--pocket-color': getPocketPalette(pocketId).hex } as CSSProperties}>{item.name}</span> })}</div>
             {explorerCompoundIds.map(id => <div className="explorer-matrix-row" key={id} style={{ gridTemplateColumns: `minmax(120px, 1.15fr) repeat(${pocketData.length}, minmax(82px, 1fr))` }}>
               <div className="explorer-matrix-label"><span>CID {id}</span></div>
               {pocketData.map(item => {
@@ -440,7 +441,7 @@ function App() {
                 const dpsp = predictionCellScore(id, pocketId)
                 const isFocused = activePocket === pocketId && focusedCompound === id
                 const isPocketExtreme = explorerPocketExtremes !== null && (dpsp === explorerPocketExtremes.maxScore || dpsp === explorerPocketExtremes.minScore)
-                return <button type="button" key={item.name} className={cx('explorer-matrix-cell', item.tone, 'is-prediction', isFocused && 'is-selected', isPocketExtreme && 'is-pocket-extreme')} style={dpspStyle(dpsp)} onClick={() => { focusCell(id, pocketId); if (!selected.includes(id)) toggleCompound(id); openDetail({ kind: 'compound', id, pocket: pocketId }) }}><strong>{dpsp.toFixed(2)}</strong><small>DPSP</small></button>
+                return <button type="button" key={item.name} className={cx('explorer-matrix-cell', item.tone, 'is-prediction', isFocused && 'is-selected', isPocketExtreme && 'is-pocket-extreme')} style={{ ...dpspStyle(dpsp), '--pocket-color': getPocketPalette(pocketId).hex } as CSSProperties} onClick={() => { focusCell(id, pocketId); if (!selected.includes(id)) toggleCompound(id); openDetail({ kind: 'compound', id, pocket: pocketId }) }}><strong>{dpsp.toFixed(2)}</strong><small>DPSP</small></button>
               })}
             </div>)}
           </div> : <div className="explorer-empty-state"><Icon name="info" size={18}/><span>Ligand and pocket scores will appear after a heatmap selection.</span></div>}
@@ -477,7 +478,7 @@ function App() {
               {pocketData.map(item => {
                 const pocketId = item.name.slice(-1)
                 const pocketMetric = bestAiConfidenceForPocket(pocketId)
-                return <article key={item.name} className={cx('pocket-modern-card', item.tone, activePocket === pocketId && 'is-selected')} onClick={() => selectPocket(pocketId)} tabIndex={0} role="button">
+                return <article key={item.name} className={cx('pocket-modern-card', item.tone, activePocket === pocketId && 'is-selected')} style={{ '--pocket-color': getPocketPalette(pocketId).hex } as CSSProperties} onClick={() => selectPocket(pocketId)} tabIndex={0} role="button">
                   <span className="pocket-modern-top"><CheckBox checked={showPockets && activePocket === pocketId} color={item.tone === 'violet' ? 'violet' : item.tone === 'blue' ? 'blue' : 'cyan'}/><span className={cx('pocket-modern-thumb', item.tone)}><i/><i/><i/></span></span>
                   <strong>{item.name}</strong><small>{item.compounds}</small><b>Best&nbsp; {pocketMetric.toFixed(2)} <em>AI confidence</em></b><button type="button" className="pocket-details-button" onClick={event => { event.stopPropagation(); openDetail({ kind: 'pocket', id: pocketId, pocket: pocketId }) }}><Icon name="info" size={14}/>Details</button>
                 </article>
