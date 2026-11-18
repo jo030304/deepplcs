@@ -1,0 +1,19 @@
+/* Default UI density: browser 100% displays the former 90% layout.
+   CSS zoom handles fixed sizes and available width. Viewport units and
+   media-query thresholds in explorer.css/app-flow.css are compensated too. */
+:root {
+  --ui-scale: .9;
+  --ui-vw: calc(1vw / var(--ui-scale));
+  --ui-vh: calc(1vh / var(--ui-scale));
+}
+
+body { min-width: 324px; }
+
+#root {
+  zoom: var(--ui-scale);
+  min-height: calc(100 * var(--ui-vh));
+}
+
+/* Mol* mixes clientWidth with pointer coordinates from getBoundingClientRect.
+   Keep its canvas in screen coordinates inside the already scaled viewport. */
+#root .molstar-host { zoom: calc(1 / var(--ui-scale)); }

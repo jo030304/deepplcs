@@ -179,8 +179,9 @@ function CompareModal({ targets, surfaceResolution, showcaseStyle, onClose }: { 
       const before = key ? previous.get(key) : undefined
       if (!before) continue
       const after = card.getBoundingClientRect()
-      const x = before.left - after.left
-      const y = before.top - after.top
+      const scale = after.width / card.offsetWidth || 1
+      const x = (before.left - after.left) / scale
+      const y = (before.top - after.top) / scale
       if (Math.abs(x) < 1 && Math.abs(y) < 1) continue
       card.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'translate(0, 0)' }], { duration: 360, easing: 'cubic-bezier(.2,.75,.25,1)' })
     }

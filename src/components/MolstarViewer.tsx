@@ -387,9 +387,9 @@ export const MolstarViewer = forwardRef<ViewerHandle, Props>(function MolstarVie
     canvas.addEventListener('pointerdown', onPointerDown, true)
     return () => canvas.removeEventListener('pointerdown', onPointerDown, true)
   }, [showcaseReady])
-  if (!pockets) return <div ref={host} className="absolute inset-0 overflow-hidden" />
+  if (!pockets) return <div ref={host} className="molstar-host absolute inset-0 overflow-hidden" />
   return <div className="absolute inset-0 overflow-hidden">
-    <div ref={host} className="absolute inset-0" style={{ position: 'absolute', inset: 0, zIndex: 0, isolation: 'isolate' }} />
+    <div ref={host} className="molstar-host absolute inset-0" style={{ position: 'absolute', inset: 0, zIndex: 0, isolation: 'isolate' }} />
   </div>
 })
 
