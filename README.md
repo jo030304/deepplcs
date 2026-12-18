@@ -1,37 +1,43 @@
-﻿# DeepPLCS Visualizer
+# DeepPLCS
 
-Local React + TypeScript + Tailwind workspace using a headless Mol* PluginContext.
+단백질-리간드 도킹 결과를 웹 브라우저에서 확인하고 분석할 수 있는 3D 분자 구조 시각화 프로젝트입니다.
 
-## Run
+## 프로젝트 소개
 
-```powershell
-npm install
-npm run dev
-```
+DeepPLCS는 PDB 및 PDBQT 구조 파일을 불러와 단백질과 리간드의 3차원 구조를 직관적으로 확인할 수 있도록 제작한 웹 기반 분자 구조 뷰어입니다.
 
-Open http://localhost:5173/. Validate with `npm run build` and `npm run lint`.
+도킹 결과 파일을 별도의 변환 과정 없이 브라우저에서 직접 열 수 있으며, 단백질 구조와 결합된 리간드의 배치 상태를 시각적으로 검토할 수 있습니다. 구조 데이터는 브라우저 내부에서 처리되며 별도의 백엔드 서버로 업로드되지 않습니다.
 
-## Structures
+## 주요 기능
 
-The workspace starts empty. Use Open PDB to choose a local structure. The selected PDB or PDBQT file
-replaces the current structure. Local files are read
-in the browser, not uploaded.
-The viewer displays the first PDB model. Cartoon and Surface control polymer geometry;
-Ligand controls Mol*'s ligand selection (not all hetero atoms, such as water or ions).
-Download PDB saves the loaded source.
+- PDB 및 PDBQT 구조 파일 불러오기
+- 단백질과 리간드의 3D 구조 시각화
+- Cartoon, Surface, Ligand 표현 방식 제어
+- PDB 구조의 기본 메타데이터 확인
+- Hetero residue 정보 및 리간드 구성 확인
+- 불러온 PDB 구조 파일 다운로드
+- 도킹 결과의 단백질-리간드 복합체 확인
+- 브라우저 기반 구조 파일 처리
 
-Use a complex PDB/PDBQT from a docking run to view protein and ligand together. The viewer
-reads the uploaded PDB/PDBQT directly, so the docking result should contain protein ATOM
-records and ligand HETATM records when ligand display is needed. No backend endpoint
-is required for this test visualizer.
+## 활용 목적
 
-## Components
+DeepPLCS는 다음과 같은 목적으로 사용할 수 있습니다.
 
-- `MolstarViewer.tsx`: load/parse PDB, create representations, and dispose context.
-- `StructurePanel.tsx`: local PDB file controls.
-- `AnalysisPanel.tsx`: PDB metadata and hetero residue summary.
-- `ViewerToolbar.tsx`: representation toggles and download.
-- `data/demoData.ts`: data contracts and input validation.
+- 단백질-리간드 도킹 결과 검토
+- 결합 구조 및 리간드 위치 확인
+- 도킹 결과의 시각적 품질 확인
+- 분자 구조 분석 및 연구 자료 검토
+- 복잡한 PDB/PDBQT 결과의 빠른 탐색
 
-Company PDB files in `public/demo/` are excluded from Git. Keep approved backups separately.
-No GitHub push or deployment is performed by this application.
+## 기술 스택
+
+- React
+- TypeScript
+- Tailwind CSS
+- Mol* PluginContext
+
+## 데이터 처리 방식
+
+구조 파일은 사용자의 브라우저에서 직접 읽고 처리합니다. 파일이 외부 서버로 전송되지 않기 때문에 별도의 백엔드 API 없이도 구조 시각화 기능을 사용할 수 있습니다.
+
+회사 내부 PDB 파일은 Git 저장소에 포함하지 않으며, 승인된 백업 파일은 별도로 관리합니다.
